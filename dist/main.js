@@ -1,0 +1,55 @@
+import {Game,WAVE_NAMES} from './core.js';
+import {GameScene} from './scene.js';
+import {AudioEngine} from './audio.js';
+import {storage,watchVisibility} from './platform.js';
+const $=id=>document.getElementById(id);
+const icons={
+  sound:'<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
+  mute:'<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 6 6m0-6-6 6"/>',
+  pause:'<path d="M8 5v14M16 5v14" stroke-width="3"/>',
+  squad:'<circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v3"/>',
+  crosshair:'<circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/>',
+  mouse:'<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 3v6"/>',
+  hand:'<path d="M9 13V5a2 2 0 0 1 4 0v7-3a2 2 0 0 1 4 0v3-1a2 2 0 0 1 4 0v6c0 3-3 5-6 5h-3c-2 0-3-1-4-3l-4-5a2 2 0 0 1 3-2l2 1Z"/>',
+  power:'<path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z"/>',
+  bolt:'<path d="m12 3-7 9h6l-1 9 9-12h-6l1-6Z"/><path d="M3 4h4m-5 4h3m12 10h4m-4 4h3"/>',
+  heart:'<path d="M20 5c-3-3-6-1-8 1-2-2-5-4-8-1-4 4 0 9 8 15 8-6 12-11 8-15Z"/><path d="M7 12h3l2-4 2 7 2-3h3"/>',
+  rifle:'<path d="M2 11h20v3h-6l-3 4H9l2-4H6l-4 3v-6Zm5 0V8h7v3m2 0V7m3 4V8M5 5l3 3"/>'
+};
+const svg=name=>`<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]||icons.power}</svg>`;
+$('sound').innerHTML=svg('sound');$('pause').innerHTML=svg('pause');$('squad-icon').innerHTML=svg('squad');$('kill-icon').innerHTML=svg('crosshair');$('weapon-icon').innerHTML=svg('rifle');$('control-icon').innerHTML=svg('mouse');$('drag-icon').innerHTML=svg('hand');
+const audio=new AudioEngine();audio.enabled=storage.get('sound',true);let scene,announcementTimer,toastTimer,prev=performance.now(),keys=new Set();
+const show=(id,on=true)=>$(id).classList.toggle('hidden',!on);
+const clock=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+function soundButton(){$('sound').innerHTML=svg(audio.enabled?'sound':'mute');$('sound').setAttribute('aria-label',audio.enabled?'Выключить звук':'Включить звук');}
+soundButton();
+function announce(title,small){clearTimeout(announcementTimer);$('announcement').innerHTML=`<small>${small}</small>${title}`;$('announcement').classList.add('show');announcementTimer=setTimeout(()=>$('announcement').classList.remove('show'),2200);}
+function toast(text){clearTimeout(toastTimer);$('toast').textContent=text;$('toast').classList.add('show');toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1900);}
+const game=new Game({onEvent:e=>{
+  scene?.event(e);audio.event(e);
+  if(e.type==='wave')announce(WAVE_NAMES[e.wave],e.wave===3?'ФИНАЛЬНЫЙ КОНТАКТ':`ВОЛНА 0${e.wave+1}`);
+  if(e.type==='pickup')toast(e.text);
+  if(e.type==='upgradePicked'){show('upgrade',false);toast(e.title);}
+  if(e.type==='upgrade'){
+    $('upgrade-cards').replaceChildren();for(const u of e.choices){const b=document.createElement('button');b.className='upgrade-card';b.innerHTML=`<span class="card-icon">${svg(u.icon)}</span><span class="card-value">${u.value}</span><small>${u.tag}</small><h3>${u.title}</h3><p>${u.text}</p>`;b.addEventListener('click',()=>{audio.unlock();game.chooseUpgrade(u.id);});$('upgrade-cards').append(b);}show('upgrade');$('upgrade-cards').firstElementChild?.focus({preventScroll:true});
+  }
+  if(e.type==='pause')show('pause-screen');if(e.type==='resume')show('pause-screen',false);
+  if(e.type==='warning')toast('Удар по полосе! Уходи в сторону.');
+  if(e.type==='finish'){
+    show('result');show('pause',false);show('boss-hud',false);$('result-eyebrow').textContent=e.won?'ОПЕРАЦИЯ ЗАВЕРШЕНА':'СИГНАЛ ПОТЕРЯН';$('result-title').textContent=e.won?'Рубеж удержан.':'Они прорвались.';$('result-desc').textContent=e.won?'Носитель уничтожен. Шоссе снова наше.':'Смени тактику, выбери усиления и попробуй снова.';$('result-kills').textContent=game.kills;$('result-time').textContent=clock(game.time);$('result-score').textContent=game.score.toLocaleString('ru-RU');const old=storage.get('record',0),record=Math.max(old,game.score);storage.set('record',record);$('record').textContent=game.score>old?'НОВЫЙ РЕКОРД · '+record.toLocaleString('ru-RU'):'ЛУЧШИЙ РЕЗУЛЬТАТ · '+record.toLocaleString('ru-RU');$('replay').focus({preventScroll:true});
+  }
+}});
+function start(){if(!scene)return;audio.unlock();keys.clear();document.body.classList.add('in-game');for(const id of ['menu','footer','scene-tag','upgrade','pause-screen','result'])show(id,false);show('hud');show('pause');$('tutorial').style.opacity=1;game.start();}
+$('start').addEventListener('click',start);$('replay').addEventListener('click',start);$('restart-pause').addEventListener('click',start);$('resume').addEventListener('click',()=>game.resume());$('pause').addEventListener('click',()=>game.pause());
+$('back-menu').addEventListener('click',()=>{game.reset();game.mode='menu';document.body.classList.remove('in-game');show('result',false);show('hud',false);show('pause',false);for(const id of ['menu','footer','scene-tag'])show(id);$('start').focus({preventScroll:true});});
+$('sound').addEventListener('click',()=>{audio.unlock();audio.enabled=!audio.enabled;storage.set('sound',audio.enabled);soundButton();});
+const canvas=$('game');canvas.addEventListener('pointerdown',e=>{if(game.mode==='playing'){audio.unlock();canvas.setPointerCapture(e.pointerId);game.targetX=scene.pointerX(e.clientX);}});canvas.addEventListener('pointermove',e=>{if(game.mode==='playing'&&(e.pointerType==='mouse'||e.buttons))game.targetX=scene.pointerX(e.clientX);});
+document.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();keys.add(e.code);if(e.code==='Escape'||e.code==='KeyP'){game.mode==='playing'?game.pause():game.resume();}if(e.code==='Enter'&&game.mode==='menu')start();});document.addEventListener('keyup',e=>keys.delete(e.code));watchVisibility(()=>{keys.clear();game.pause();});
+try{scene=new GameScene(canvas);}catch(error){show('error');console.error(error);}
+function hud(){
+  $('squad-count').textContent=String(game.squad).padStart(2,'0');$('kill-count').textContent=String(game.kills).padStart(3,'0');$('power').textContent=(game.damage/1.6*.34/game.fireInterval).toFixed(1)+'×';$('health').textContent=Math.ceil(game.hp);$('health-fill').style.width=game.hp+'%';$('health-fill').style.background=game.hp<30?'#ee886b':'#d5fa58';$('damage-flash').style.opacity=game.hitFlash*.7;
+  $('wave-number').textContent=`ВОЛНА 0${game.wave+1} / 04`;$('wave-name').textContent=WAVE_NAMES[game.wave];$('weapon-level').textContent=`УРОВЕНЬ 0${game.level}`;$('weapon-name').textContent=game.pierce?'Плазменные винтовки':'Штурмовые винтовки';
+  [...$('wave-track').children].forEach((el,i)=>{el.className=i<game.wave?'done':i===game.wave?'current':'';el.style.setProperty('--progress',game.wave===3?1-(game.boss?.hp||0)/(game.boss?.maxHp||2800):Math.min(.95,game.waveTime/21));});
+  show('boss-hud',!!game.boss&&game.mode==='playing');if(game.boss){const hp=Math.max(0,game.boss.hp/game.boss.maxHp*100);$('boss-fill').style.width=hp+'%';$('boss-percent').textContent=Math.ceil(hp)+'%';}if(game.time>6)$('tutorial').style.opacity=0;
+}
+let hudTime=0;function frame(now){const dt=Math.min((now-prev)/1000,.05);prev=now;if(game.mode==='playing'){let direction=0;if(keys.has('ArrowLeft')||keys.has('KeyA'))direction--;if(keys.has('ArrowRight')||keys.has('KeyD'))direction++;if(direction)game.targetX=Math.max(-4.9,Math.min(4.9,game.targetX+direction*dt*9));game.step(dt);}scene?.render(game,dt);hudTime+=dt;if(hudTime>.06){hudTime=0;hud();}requestAnimationFrame(frame);}requestAnimationFrame(frame);
