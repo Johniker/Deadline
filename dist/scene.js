@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {formation} from './core.js?v=0.2';
+import {formation} from './core.js?v=0.3';
 const C={road:0x263336,edge:0x41544f,acid:0xd5fa58,cyan:0x9beae6,night:0x12242a};
 const dummy=new T.Object3D();
 const box=new T.BoxGeometry(1,1,1),sphere=new T.SphereGeometry(1,9,7),capsule=new T.CapsuleGeometry(.29,.44,3,7);
@@ -96,7 +96,7 @@ export class GameScene{
     const key=Math.ceil(target.hp)+':'+weaponLevel;if(key===model.userData.lastKey)return;model.userData.lastKey=key;
     const sp=model.userData.label,ctx=sp.userData.canvas.getContext('2d'),color=target.kind==='squad'?'#9aece1':target.kind==='speed'?'#d5fa58':'#ffce80';
     ctx.clearRect(0,0,512,256);ctx.fillStyle='#102a2bef';ctx.beginPath();ctx.roundRect(8,5,496,245,14);ctx.fill();ctx.strokeStyle=color+'bb';ctx.lineWidth=3;ctx.stroke();ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;ctx.font='800 40px Arial';
-    ctx.fillText(target.kind==='squad'?'+1 БОЕЦ':target.kind==='speed'?'+8% ТЕМП':weaponLevel===0?'ПУЛЕМЁТ':'ПЛАЗМА',256,43);ctx.font='800 100px Arial';ctx.fillStyle='#f0f3df';ctx.fillText(String(Math.max(0,Math.ceil(target.hp))),256,120);ctx.font='500 20px Arial';ctx.fillStyle='#a5bab0';ctx.fillText('УРОНА ДО УСИЛЕНИЯ',256,188);ctx.fillStyle=color+'33';ctx.fillRect(30,220,452,6);ctx.fillStyle=color;ctx.fillRect(30,220,452*Math.max(0,target.hp/target.maxHp),6);sp.userData.texture.needsUpdate=true;
+    const weapon=target.kind==='weapon';ctx.fillText(weapon?(weaponLevel===0?'ПУЛЕМЁТ':'ПЛАЗМА'):target.kind==='squad'?'ПОПОЛНЕНИЕ':'СКОРОСТРЕЛЬНОСТЬ',256,43);ctx.font='800 100px Arial';ctx.fillStyle='#f0f3df';ctx.fillText(weapon?String(Math.max(0,Math.ceil(target.hp))):target.kind==='squad'?'+1':'+10%',256,120);ctx.font='500 24px Arial';ctx.fillStyle='#a5bab0';ctx.fillText(weapon?'УРОНА ДО ОРУЖИЯ':target.kind==='squad'?'БОЕЦ':'ТЕМП ОГНЯ',256,188);ctx.fillStyle=color+'33';ctx.fillRect(30,220,452,6);ctx.fillStyle=color;ctx.fillRect(30,220,452*(weapon?Math.max(0,target.hp/target.maxHp):Math.min(1,1-target.hp/target.maxHp)),6);sp.userData.texture.needsUpdate=true;
   }
   disposeModel(g){const materials=new Set();g.traverse(n=>{if(n.material)materials.add(n.material);if(n.isMesh&&n.geometry&&![box,sphere,capsule].includes(n.geometry))n.geometry.dispose();});for(const m of materials){m.map?.dispose();m.dispose();}this.scene.remove(g);}
   particlesAt(x,z,color,count=14,big=false){for(let i=0;i<count;i++){if(this.particles.length>=800)this.particles.shift();const a=Math.random()*Math.PI*2,v=(big?4:2)+Math.random()*4;this.particles.push({x,y:.5+Math.random(),z,vx:Math.cos(a)*v,vy:1+Math.random()*4,vz:Math.sin(a)*v,life:.35+Math.random()*.55,max:1,color:new T.Color(color),s:.045+Math.random()*.09});}}
@@ -106,7 +106,7 @@ export class GameScene{
     dt=Math.min(.05,dt);this.ambientTime+=dt;const menu=game.mode==='menu',t=this.ambientTime,active=game.mode==='playing';
     const target=menu&&!this.mobile?-7.7:0;this.cameraX+=(target-this.cameraX)*Math.min(1,dt*4);this.shake=Math.max(0,this.shake-dt);const jitter=this.shake*(Math.random()-.5)*.4;this.camera.position.set(this.cameraX+jitter,25,28);this.camera.lookAt(this.cameraX,0,this.mobile?-9:-10);
     for(let i=0;i<this.dustData.length;i++){const d=this.dustData[i];set(this.dust,i,d.x+Math.sin(t*.2+i)*.3,d.y,((d.z+t*.65+70)%85)-65,d.s,d.s,d.s);}this.dust.count=this.dustData.length;this.dust.instanceMatrix.needsUpdate=true;
-    const soldiers=formation(menu?8:Math.min(30,game.squad)).map(p=>({x:(menu?0:game.x)+p.x,z:7+p.z,phase:active&&Math.abs(game.targetX-game.x)>.12?t*13:0}));drawFigures(this.players,soldiers,true,t);
+    const soldiers=formation(menu?1:Math.min(30,game.squad)).map(p=>({x:(menu?0:game.x)+p.x,z:7+p.z,phase:active&&Math.abs(game.targetX-game.x)>.12?t*13:0}));drawFigures(this.players,soldiers,true,t);
     const enemies=menu?this.preview.map(e=>({...e,z:e.z+Math.sin(t*.45+e.phase)*.4,phase:e.phase+t*4})):game.enemies;drawFigures(this.monsters,enemies.slice(0,240),false,t);
     const bullets=menu?[]:game.bullets;this.bolts.material.color.setHex(game.weaponLevel>=2?0xf9a8f4:game.weaponLevel===1?0xffdb91:C.cyan);for(let i=0;i<bullets.length&&i<1600;i++){const b=bullets[i];set(this.bolts,i,b.x,1,b.z,.055,.055,game.weaponLevel>=2?1.1:.75);set(this.boltGlows,i,b.x,1,b.z,.15,.15,.9);}this.bolts.count=this.boltGlows.count=Math.min(1600,bullets.length);this.bolts.instanceMatrix.needsUpdate=this.boltGlows.instanceMatrix.needsUpdate=true;
     const b=game.boss;this.bossGroup.visible=menu||!!b;if(this.bossGroup.visible){this.bossGroup.position.set(menu?0:b.x,0,menu?-38:b.z);this.bossGroup.rotation.y=Math.sin(t*.8)*.04;this.bossGroup.scale.setScalar(menu?1.45:1.55);this.bossArms.forEach((a,i)=>a.rotation.x=Math.sin(t*2+i)*.11);}
