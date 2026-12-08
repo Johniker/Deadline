@@ -1,7 +1,7 @@
-import {Game,BALANCE,weaponName} from './core.js?v=0.3';
-import {GameScene} from './scene.js?v=0.3';
-import {AudioEngine} from './audio.js?v=0.3';
-import {storage,watchVisibility} from './platform.js?v=0.3';
+import {Game,BALANCE,weaponName,weaponProfile} from './core.js?v=0.4';
+import {GameScene} from './scene.js?v=0.4';
+import {AudioEngine} from './audio.js?v=0.4';
+import {storage,watchVisibility} from './platform.js?v=0.4';
 const $=id=>document.getElementById(id);
 const icons={
   sound:'<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
@@ -27,6 +27,7 @@ function announce(title,small){clearTimeout(announcementTimer);$('announcement')
 function toast(text,loss=false){clearTimeout(toastTimer);$('toast').textContent=text;$('toast').classList.toggle('loss',loss);$('toast').classList.add('show');toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1900);}
 const game=new Game({onEvent:e=>{
   scene?.event(e);audio.event(e);
+  if(e.type==='blast')scene?.blast(e);
   if(e.type==='boss')announce(`Носитель ${e.number}`, 'БОСС НА ЦЕНТРАЛЬНОЙ ПОЛОСЕ');
   if(e.type==='bossDefeated')announce(`Волна ${e.wave}`, 'БОСС ПОВЕРЖЕН · ОРДА УСИЛИВАЕТСЯ');
   if(e.type==='hurt'&&e.lost)toast(`Потери: −${e.lost}`,true);
@@ -34,7 +35,7 @@ const game=new Game({onEvent:e=>{
   if(e.type==='pause')show('pause-screen');if(e.type==='resume')show('pause-screen',false);
   if(e.type==='warning')toast('Удар по полосе! Уходи в сторону.');
   if(e.type==='finish'){
-    show('result');show('pause',false);show('boss-hud',false);$('result-eyebrow').textContent='СИГНАЛ ПОТЕРЯН';$('result-title').textContent='Отряд потерян.';$('result-desc').textContent=`Волна ${game.wave} · боссов уничтожено: ${game.bosses}. Пополняй отряд и уходи от отмеченных ударов.`;$('result-kills').textContent=game.kills;$('result-time').textContent=clock(game.time);$('result-score').textContent=game.score.toLocaleString('ru-RU');const old=storage.get('record-v3',0),record=Math.max(old,game.score);storage.set('record-v3',record);$('record').textContent=game.score>old?'НОВЫЙ РЕКОРД · '+record.toLocaleString('ru-RU'):'ЛУЧШИЙ РЕЗУЛЬТАТ · '+record.toLocaleString('ru-RU');$('replay').focus({preventScroll:true});
+    show('result');show('pause',false);show('boss-hud',false);$('result-eyebrow').textContent='СИГНАЛ ПОТЕРЯН';$('result-title').textContent='Отряд потерян.';$('result-desc').textContent=`Волна ${game.wave} · боссов уничтожено: ${game.bosses}. Пополняй отряд и уходи от отмеченных ударов.`;$('result-kills').textContent=game.kills;$('result-time').textContent=clock(game.time);$('result-score').textContent=game.score.toLocaleString('ru-RU');const old=storage.get('record-v4',0),record=Math.max(old,game.score);storage.set('record-v4',record);$('record').textContent=game.score>old?'НОВЫЙ РЕКОРД · '+record.toLocaleString('ru-RU'):'ЛУЧШИЙ РЕЗУЛЬТАТ · '+record.toLocaleString('ru-RU');$('replay').focus({preventScroll:true});
   }
 }});
 function start(){if(!scene)return;audio.unlock();keys.clear();document.body.classList.add('in-game');for(const id of ['menu','footer','scene-tag','pause-screen','result'])show(id,false);show('hud');show('pause');$('tutorial').style.opacity=1;game.start();toast('Центр — орда. По бокам — усиления за урон.');}
@@ -45,8 +46,8 @@ const canvas=$('game');canvas.addEventListener('pointerdown',e=>{if(game.mode===
 document.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();keys.add(e.code);if(e.code==='Escape'||e.code==='KeyP'){game.mode==='playing'?game.pause():game.resume();}if(e.code==='Enter'&&game.mode==='menu')start();});document.addEventListener('keyup',e=>keys.delete(e.code));watchVisibility(()=>{keys.clear();game.pause();});
 try{scene=new GameScene(canvas);}catch(error){show('error');console.error(error);}
 function hud(){
-  $('squad-count').textContent=String(game.squad).padStart(2,'0');$('kill-count').textContent=String(game.kills).padStart(3,'0');$('power').textContent=(game.damage/BALANCE.startDamage*BALANCE.startInterval/game.fireInterval).toFixed(1)+'×';$('health').textContent=Math.ceil(game.hp);$('health-fill').style.width=game.hp+'%';$('health-fill').style.background=game.hp<30?'#ee886b':'#d5fa58';$('damage-flash').style.opacity=game.hitFlash*.7;
-  $('wave-number').textContent=`ВОЛНА ${String(game.wave).padStart(2,'0')}`;$('wave-name').textContent=game.boss?`БОСС ВОЛНЫ ${game.wave}`:`БОСС ЧЕРЕЗ ${clock(Math.max(0,game.nextBossAt-game.time))}`;$('weapon-level').textContent=`ТЕМП ${Math.round(BALANCE.startInterval/game.fireInterval*100)}% · ПОТЕРИ ${game.casualties}`;$('weapon-name').textContent=weaponName(game.weaponLevel);
+  const profile=weaponProfile(game.weaponLevel);$('squad-count').textContent=String(game.squad).padStart(2,'0');$('kill-count').textContent=String(game.kills).padStart(3,'0');$('power').textContent=(game.damage*profile.power/BALANCE.startDamage*BALANCE.startInterval/(game.fireInterval*profile.cadence)).toFixed(1)+'×';$('health').textContent=Math.ceil(game.hp);$('health-fill').style.width=game.hp+'%';$('health-fill').style.background=game.hp<30?'#ee886b':'#d5fa58';$('damage-flash').style.opacity=game.hitFlash*.7;
+  $('wave-number').textContent=`ВОЛНА ${String(game.wave).padStart(2,'0')}`;$('wave-name').textContent=game.boss?`БОСС ВОЛНЫ ${game.wave}`:`БОСС ЧЕРЕЗ ${clock(Math.max(0,game.nextBossAt-game.time))}`;const effect=profile.kind==='rocket'?'ВЗРЫВ ПО ПЛОЩАДИ':profile.kind==='plasma'?'ПРОБИТИЕ 3 ЦЕЛЕЙ':`ТЕМП ${Math.round(BALANCE.startInterval/(game.fireInterval*profile.cadence)*100)}%`;$('weapon-level').textContent=`${effect} · ПОТЕРИ ${game.casualties}`;$('weapon-name').textContent=weaponName(game.weaponLevel);
   const bar=$('wave-track').firstElementChild,delay=game.wave===1?BALANCE.firstBossDelay:BALANCE.bossDelay;bar.className='current';bar.style.setProperty('--progress',game.boss?1-game.boss.hp/game.boss.maxHp:Math.min(1,1-(game.nextBossAt-game.time)/delay));
   show('boss-hud',!!game.boss&&game.mode==='playing');if(game.boss){const hp=Math.max(0,game.boss.hp/game.boss.maxHp*100);$('boss-fill').style.width=hp+'%';$('boss-percent').textContent=Math.ceil(hp)+'%';}if(game.time>9)$('tutorial').style.opacity=0;
 }

@@ -1,9 +1,10 @@
 export const LANES={squad:-4.2,horde:0,weapon:4.2};
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function formation(n){const cols=Math.min(5,Math.ceil(Math.sqrt(n*1.5)));return Array.from({length:n},(_,i)=>({x:(i%cols-(Math.min(cols,n-Math.floor(i/cols)*cols)-1)/2)*.62,z:Math.floor(i/cols)*.56}));}
-export const weaponName=level=>level===0?'Штурмовые винтовки':level===1?'Пулемёты':`Плазма Mk ${level-1}`;
+export const weaponName=level=>level===0?'Штурмовые винтовки':level===1?'Пулемёты':level===2?'Плазмомёты':`Ракетницы Mk ${level-2}`;
+export function weaponProfile(level){return level===0?{kind:'rifle',cadence:1,power:1,speed:28,pierce:0,radius:0}:level===1?{kind:'machine',cadence:.68,power:1.05,speed:43,pierce:0,radius:0}:level===2?{kind:'plasma',cadence:.85,power:1.45,speed:32,pierce:2,radius:.12}:{kind:'rocket',cadence:1.6,power:3,speed:24,pierce:0,radius:.1,splash:1.9};}
 export const BALANCE={startDamage:3,startInterval:1.05,bulletSpeed:28,maxSquad:30,firstBossDelay:45,bossDelay:34};
-export function waveConfig(wave){const n=Math.max(0,wave-1);return{hp:6*1.85**n,interval:Math.max(.4,3/1.45**n),batch:Math.min(5,1+Math.floor(wave/2)),speed:.9+Math.min(1.7,n*.2),bossHp:200*2.7**n};}
+export function waveConfig(wave){const n=Math.max(0,wave-1);return{hp:6*1.55**n,interval:Math.max(.55,3/1.3**n),batch:Math.min(5,1+Math.floor(wave/2)),speed:.9+Math.min(1.5,n*.17),bossHp:200*1.95**n*(1+Math.max(0,wave-6)*.12)};}
 
 export class Game{
   constructor({random=Math.random,onEvent=()=>{}}={}){this.random=random;this.onEvent=onEvent;this.id=0;this.mode='menu';this.reset();}
@@ -29,7 +30,11 @@ export class Game{
   }
   spawnBoss(){
     this.bossNumber=this.wave;const hp=waveConfig(this.wave).bossHp;
-    this.boss={id:++this.id,x:0,z:-30,hp,maxHp:hp,phase:0,attack:2.7,radius:1.7};this.lastBossAt=this.time;this.emit('boss',{number:this.wave});
+    this.boss={id:++this.id,x:0,z:-24,hp,maxHp:hp,phase:0,attack:2.7,radius:1.7};this.lastBossAt=this.time;this.holdHorde(0);this.emit('boss',{number:this.wave});
+  }
+  holdHorde(dt){
+    const queues=[[],[],[]];for(const e of this.enemies)queues[e.x<-.5?0:e.x>.5?2:1].push(e);
+    for(const lane of queues){lane.sort((a,b)=>b.z-a.z);let line=this.boss.z-3.1;for(const e of lane){const intended=e.z+dt*e.speed;e.z=Math.min(intended,line);e.blocked=e.z<intended-.001;line=e.z-(e.kind==='brute'?1.9:1.35);}}
   }
   hurt(n,losses=0){if(this.mode!=='playing')return;this.hp=Math.max(0,this.hp-n);this.damageTaken+=n;this.hitFlash=1;const lost=Math.min(this.squad,losses);this.squad-=lost;this.casualties+=lost;this.emit('hurt',{amount:n,lost});if(this.hp<=0||this.squad<=0)this.finish();}
   finish(){if(this.mode!=='playing')return;this.mode='lost';this.bullets=[];this.emit('finish');}
@@ -38,12 +43,12 @@ export class Game{
     let text;
     if(t.kind==='squad'){this.squad=Math.min(BALANCE.maxSquad,this.squad+1);this.recruits++;text='+1 боец';}
     else if(t.kind==='speed'){this.fireInterval=Math.max(.32,this.fireInterval/1.1);this.speedBoosts++;text='+10% скорострельности';}
-    else{this.weaponLevel++;this.damage*=this.weaponLevel===1?1.35:this.weaponLevel===2?1.2:1.08;if(this.weaponLevel===1)this.fireInterval=Math.max(.32,this.fireInterval*.94);if(this.weaponLevel>=2)this.pierce=1;this.nextWeaponAt=this.time+35;text=`${weaponName(this.weaponLevel)} · оружие получено`;}
+    else{this.weaponLevel++;this.damage*=this.weaponLevel===1?1.15:this.weaponLevel<=3?1.18:1.2;this.pierce=weaponProfile(this.weaponLevel).pierce;this.nextWeaponAt=this.time+30;text=`${weaponName(this.weaponLevel)} · оружие получено`;}
     this.emit('pickup',{text,x:t.x,z:t.z,kind:t.kind});
   }
   damageEntity(target,bullet){
     target.hp-=bullet.damage;target.hit=.12;bullet.hitIds.add(target.id);bullet.remaining--;
-    const color=target===this.boss?'#f9a2c6':target.kind==='weapon'?'#ffcf78':target.kind==='speed'?'#d5fa58':target.kind==='squad'?'#9aece1':'#a2ed66';
+    const color=bullet.kind==='rocket'?'#ff733c':bullet.kind==='plasma'?'#20e5ff':bullet.kind==='machine'?'#ffba28':target===this.boss?'#f9a2c6':target.kind==='weapon'?'#ffcf78':target.kind==='speed'?'#d5fa58':target.kind==='squad'?'#9aece1':'#a2ed66';
     this.emit('impact',{x:bullet.x,z:target.z,color,size:.5});
     if(['squad','speed','weapon'].includes(target.kind)){
       bullet.remaining=0;if(target.hp<=0)this.grant(target);
@@ -51,6 +56,10 @@ export class Game{
       target.dead=true;this.emit('kill',{x:target.x,z:target.z,kind:target===this.boss?'boss':target.kind});
       if(target===this.boss){this.boss=null;this.bosses++;this.wave++;this.waveTime=0;this.spawnTimer=Math.min(this.spawnTimer,.6);this.score+=1000;this.hp=Math.min(100,this.hp+8);this.nextBossAt=this.time+BALANCE.bossDelay;this.hazards=[];this.emit('bossDefeated',{number:this.bossNumber,wave:this.wave});}
       else{this.kills++;this.score+=target.kind==='brute'?70:20;}
+    }
+    if(bullet.kind==='rocket'&&!bullet.noSplash){
+      const radius=bullet.splash||1.9;this.emit('blast',{x:target.x,z:target.z,radius});
+      for(const e of this.enemies)if(e!==target&&!e.dead&&Math.hypot(e.x-target.x,e.z-target.z)<radius)this.damageEntity(e,{damage:bullet.damage*.6,remaining:1,hitIds:new Set(),kind:'rocket',noSplash:true});
     }
   }
   step(dt){
@@ -76,26 +85,27 @@ export class Game{
     if(!this.boss&&this.time>=this.nextBossAt)this.spawnBoss();
     this.fireTimer-=dt;
     if(this.fireTimer<=0){
-      this.fireTimer=this.fireInterval;const spots=formation(Math.min(this.squad,30));
-      for(const p of spots){this.bullets.push({id:++this.id,x:this.x+p.x,z:6+p.z,damage:this.damage*this.squad/spots.length,remaining:1+this.pierce,hitIds:new Set()});this.shots++;}
-      this.emit('shoot');
+      const profile=weaponProfile(this.weaponLevel);this.fireTimer=this.fireInterval*profile.cadence;const spots=formation(Math.min(this.squad,30));
+      for(const p of spots){this.bullets.push({id:++this.id,x:this.x+p.x,z:6+p.z,damage:this.damage*profile.power*this.squad/spots.length,remaining:1+profile.pierce,hitIds:new Set(),...profile});this.shots++;}
+      this.emit('shoot',{kind:profile.kind});
+    }
+    if(this.boss){const b=this.boss;b.phase+=dt;b.z+=dt*(.24+Math.min(.2,this.wave*.02));b.x=Math.sin(b.phase*.55)*.2;b.hit=Math.max(0,(b.hit||0)-dt);b.attack-=dt;
+      if(b.z>5.5){this.hurt(100,this.squad);return;}
+      if(b.attack<=0){b.attack=Math.max(2.8,5.2-this.wave*.2)*(b.hp<b.maxHp*.5?.85:1);this.hazards.push({id:++this.id,x:this.x,age:0,fired:false});this.emit('warning');}
+      this.holdHorde(dt);
     }
     for(const e of this.enemies){
-      e.z+=dt*e.speed;e.phase+=dt*8;e.hit=Math.max(0,e.hit-dt);
+      if(!this.boss){e.z+=dt*e.speed;e.blocked=false;}if(!e.blocked)e.phase+=dt*e.speed*5;e.hit=Math.max(0,e.hit-dt);
       if(e.z>7.5&&!e.dead){e.dead=true;if(this.hurtGrace<=0){this.hurt(e.kind==='brute'?20:e.kind==='runner'?14:10,e.kind==='brute'?2:1);this.hurtGrace=.85;}this.emit('impact',{x:e.x,z:e.z,color:'#ff5e4d',size:1});}
     }
     for(const t of this.targets){t.z+=dt*.95;t.hit=Math.max(0,t.hit-dt);if(t.z>9)t.dead=true;}
-    if(this.boss){
-      const b=this.boss;b.phase+=dt;b.z=Math.min(-15,b.z+dt*1.1);b.x=Math.sin(b.phase*.55)*.2;b.hit=Math.max(0,(b.hit||0)-dt);b.attack-=dt;
-      if(b.attack<=0){b.attack=Math.max(2.5,5-this.wave*.25)*(b.hp<b.maxHp*.5?.8:1);this.hazards.push({id:++this.id,x:this.x,age:0,fired:false});this.emit('warning');}
-    }
     // Front targets absorb shots before anything behind them, including the boss.
     const objects=[...this.enemies,...this.targets,...(this.boss?[this.boss]:[])].filter(o=>!o.dead).sort((a,b)=>b.z-a.z);
     for(const bullet of this.bullets){
-      const oldZ=bullet.z;bullet.z-=dt*BALANCE.bulletSpeed;
+      const oldZ=bullet.z;bullet.z-=dt*(bullet.speed||BALANCE.bulletSpeed);
       for(const o of objects){
         if(bullet.remaining<=0)break;
-        if(o.dead||bullet.hitIds.has(o.id)||Math.abs(bullet.x-o.x)>o.radius)continue;
+        if(o.dead||bullet.hitIds.has(o.id)||Math.abs(bullet.x-o.x)>o.radius+(bullet.radius||0))continue;
         const depth=o===this.boss?1.8:['squad','speed','weapon'].includes(o.kind)?.8:o.radius;
         if(o.z+depth>=bullet.z&&o.z-depth<=oldZ)this.damageEntity(o,bullet);
       }

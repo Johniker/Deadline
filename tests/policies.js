@@ -1,7 +1,7 @@
 import {Game,LANES} from '../dist/core.js';
 export function seeded(seed){let state=seed;return()=>{state=(state*1664525+1013904223)>>>0;return state/4294967296;};}
-export function activePolicy(g){
-  const warning=g.hazards.find(h=>!h.fired&&h.age>.12);
+export function activePolicy(g,reaction=.12){
+  const warning=g.hazards.find(h=>!h.fired&&h.age>reaction);
   if(warning)return Math.abs(warning.x)<2?LANES.squad:0;
   const ordered=[...g.enemies].sort((a,b)=>(7.5-a.z)/a.speed-(7.5-b.z)/b.speed);
   const front=ordered[0],arrival=front?(7.5-front.z)/front.speed:99;
@@ -16,10 +16,10 @@ export function activePolicy(g){
   return front&&front.z>-5?front.x:0;
 }
 export function scenario({seed=1,policy='active',maxTime=360,afterThirdIdle=false}={}){
-  const g=new Game({random:seeded(seed)}),checkpoints=[];g.start();let wave=g.wave,parkTime=null;
+  const g=new Game({random:seeded(seed)}),checkpoints=[];g.start();let wave=g.wave,parkTime=null,nextDecision=0;
   while(g.mode==='playing'&&g.time<maxTime){
     if(afterThirdIdle&&g.bosses>=3&&parkTime===null)parkTime=g.time;
-    g.targetX=policy==='center'||parkTime!==null?0:activePolicy(g);
+    if(policy==='center'||parkTime!==null)g.targetX=0;else if(g.time>=nextDecision){g.targetX=activePolicy(g,policy==='human'?.35:.12);nextDecision=g.time+(policy==='human'?.3:0);}
     g.step(1/60);
     if(g.wave!==wave){wave=g.wave;checkpoints.push({wave,t:Math.round(g.time),squad:g.squad,damage:+g.damage.toFixed(2),interval:+g.fireInterval.toFixed(3),weapon:g.weaponLevel,losses:g.casualties});}
   }
