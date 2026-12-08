@@ -1,54 +1,106 @@
-export const UPGRADES = [
-  {id:'damage',icon:'power',tag:'ОГНЕВАЯ МОЩЬ',title:'Бронебойные',text:'Урон каждого попадания +45%.',value:'+45%',apply:g=>{g.damage*=1.45;}},
-  {id:'squad',icon:'squad',tag:'ПОДКРЕПЛЕНИЕ',title:'Еще четверо',text:'Четыре бойца присоединятся к отряду.',value:'+4',apply:g=>{g.squad=Math.min(24,g.squad+4);}},
-  {id:'speed',icon:'bolt',tag:'СКОРОСТРЕЛЬНОСТЬ',title:'Быстрый затвор',text:'Отряд стреляет на 30% чаще.',value:'+30%',apply:g=>{g.fireInterval*=.77;}},
-  {id:'pierce',icon:'crosshair',tag:'ТЕХНОЛОГИЯ',title:'Плазменный след',text:'Пули пробивают еще одного врага.',value:'ПРОБОЙ',apply:g=>{g.pierce++;g.damage*=1.12;}},
-  {id:'heal',icon:'heart',tag:'ВЫЖИВАНИЕ',title:'Полевая помощь',text:'Восстановить 40 здоровья. Урон +15%.',value:'+40 HP',apply:g=>{g.hp=Math.min(100,g.hp+40);g.damage*=1.15;}}
-];
-export const WAVE_NAMES=['Первый контакт','Они идут на звук','Красная зона','Носитель'];
+export const LANES={squad:-4.2,horde:0,weapon:4.2};
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-export function formation(n){const cols=Math.min(5,Math.ceil(Math.sqrt(n*1.5)));return Array.from({length:n},(_,i)=>({x:(i%cols-(Math.min(cols,n-Math.floor(i/cols)*cols)-1)/2)*.7,z:Math.floor(i/cols)*.64}));}
-export class Game {
+export function formation(n){const cols=Math.min(5,Math.ceil(Math.sqrt(n*1.5)));return Array.from({length:n},(_,i)=>({x:(i%cols-(Math.min(cols,n-Math.floor(i/cols)*cols)-1)/2)*.62,z:Math.floor(i/cols)*.56}));}
+export const weaponName=level=>level===0?'Штурмовые винтовки':level===1?'Пулемёты':`Плазма Mk ${level-1}`;
+
+export class Game{
   constructor({random=Math.random,onEvent=()=>{}}={}){this.random=random;this.onEvent=onEvent;this.id=0;this.mode='menu';this.reset();}
-  reset(){Object.assign(this,{x:0,targetX:0,hp:100,squad:6,damage:1.6,fireInterval:.34,pierce:0,time:0,wave:0,waveTime:0,spawnTimer:.3,fireTimer:0,kills:0,score:0,shots:0,damageTaken:0,cratesBroken:0,enemies:[],bullets:[],crates:[],gates:[],hazards:[],boss:null,gateSpawned:false,crateSpawned:false,choice:[],level:1,hitFlash:0});}
+  reset(){Object.assign(this,{x:0,targetX:0,hp:100,squad:6,damage:2.2,fireInterval:.3,pierce:0,time:0,wave:0,spawnTimer:.65,fireTimer:0,leftTimer:4,rightTimer:5,nextWeaponAt:28,nextBossAt:35,lastBossAt:0,bosses:0,bossNumber:0,kills:0,score:0,shots:0,damageTaken:0,targetsBroken:0,recruits:0,speedBoosts:0,weaponLevel:0,hitFlash:0,enemies:[],bullets:[],targets:[],hazards:[],boss:null});}
   emit(type,data={}){this.onEvent({type,...data});}
-  start(){this.reset();this.mode='playing';this.emit('start');this.emit('wave',{wave:0});}
+  start(){
+    this.reset();this.mode='playing';
+    for(let i=0;i<18;i++)this.spawnEnemy((i%3-1)*.84,-17-Math.floor(i/3)*2.8);
+    for(let i=0;i<4;i++)this.spawnTarget('squad',-4-i*10);
+    this.spawnTarget('speed',-5);this.spawnTarget('speed',-17);this.spawnTarget('weapon',-34);
+    this.emit('start');
+  }
   pause(){if(this.mode==='playing'){this.mode='paused';this.emit('pause');}}
   resume(){if(this.mode==='paused'){this.mode='playing';this.emit('resume');}}
-  chooseUpgrade(id){if(this.mode!=='upgrade'||!this.choice.some(x=>x.id===id))return false;const u=UPGRADES.find(x=>x.id===id);u.apply(this);this.level++;this.mode='playing';this.wave++;this.waveTime=0;this.spawnTimer=.4;this.gateSpawned=false;this.crateSpawned=false;this.bullets=[];this.gates=[];this.crates=[];this.emit('upgradePicked',{title:u.title});this.emit('wave',{wave:this.wave});if(this.wave===3){this.boss={id:++this.id,x:0,z:-36,hp:2800,maxHp:2800,phase:0,attack:2.5};this.emit('boss');}return true;}
-  offerUpgrade(){this.mode='upgrade';this.bullets=[];const a=UPGRADES.slice(0,3);if(this.wave===1)a[2]=UPGRADES[3];if(this.hp<65)a[0]=UPGRADES[4];this.choice=a;this.emit('upgrade',{choices:a});}
-  spawnEnemy(x,z=-36,kind='normal'){const w=this.wave;const hp=kind==='brute'?16+w*4:kind==='runner'?3+w*1.2:3+w*1.8;const e={id:++this.id,x,z,hp,maxHp:hp,kind,radius:kind==='brute'?.72:.46,speed:(kind==='runner'?7.8:kind==='brute'?3.6:4.7)+w*.3,phase:this.random()*6.28,hit:0};this.enemies.push(e);return e;}
-  hurt(n){this.hp=Math.max(0,this.hp-n);this.damageTaken+=n;this.hitFlash=1;this.emit('hurt',{amount:n});if(this.hp<=0)this.finish(false);}
-  finish(won){if(this.mode!=='playing')return;this.mode=won?'won':'lost';this.score+=won?1500:0;this.bullets=[];this.emit('finish',{won});}
-  hitEnemy(e,b){e.hp-=b.damage;e.hit=.12;b.hitIds.add(e.id);b.remaining--;this.emit('impact',{x:b.x,z:e.z,color:e.kind==='runner'?'#ff784f':'#a2ed66',size:.6});if(e.hp<=0){e.dead=true;this.kills++;this.score+=e.kind==='brute'?80:25;this.emit('kill',{x:e.x,z:e.z,kind:e.kind});}}
+  spawnEnemy(x,z=-39,kind='normal'){
+    const threat=1+this.time/100;
+    const hp=(kind==='brute'?22:kind==='runner'?5:5.5)*threat;
+    const e={id:++this.id,x:clamp(x,-1.45,1.45),z,hp,maxHp:hp,kind,radius:kind==='brute'?.62:.4,speed:(kind==='runner'?3.9:kind==='brute'?1.6:2.05)+Math.min(1.7,this.time/150),phase:this.random()*6.28,hit:0};
+    this.enemies.push(e);return e;
+  }
+  spawnTarget(kind,z=-43){
+    const hp=kind==='weapon'?(this.weaponLevel===0?450:500+Math.max(0,this.weaponLevel-1)*100):kind==='squad'?22+Math.floor(this.time/40)*5:34+Math.floor(this.time/40)*6;
+    const t={id:++this.id,kind,x:kind==='squad'?LANES.squad:LANES.weapon,z,hp,maxHp:hp,radius:1.28,hit:0};this.targets.push(t);return t;
+  }
+  spawnBoss(){
+    this.bossNumber++;const hp=1300+Math.max(0,this.bossNumber-1)*950;
+    this.boss={id:++this.id,x:0,z:-32,hp,maxHp:hp,phase:0,attack:3.6,radius:1.7};this.lastBossAt=this.time;this.emit('boss',{number:this.bossNumber});
+  }
+  hurt(n){if(this.mode!=='playing')return;this.hp=Math.max(0,this.hp-n);this.damageTaken+=n;this.hitFlash=1;this.emit('hurt',{amount:n});if(this.hp<=0)this.finish();}
+  finish(){if(this.mode!=='playing')return;this.mode='lost';this.bullets=[];this.emit('finish');}
+  grant(t){
+    if(t.dead)return;t.dead=true;this.targetsBroken++;this.score+=t.kind==='weapon'?250:35;
+    let text;
+    if(t.kind==='squad'){this.squad=Math.min(99,this.squad+1);this.recruits++;text='+1 боец';}
+    else if(t.kind==='speed'){this.fireInterval=Math.max(.105,this.fireInterval/1.08);this.speedBoosts++;text='+8% скорострельности';}
+    else{this.weaponLevel++;this.damage*=this.weaponLevel===1?1.5:this.weaponLevel===2?1.25:1.12;if(this.weaponLevel<=2)this.fireInterval=Math.max(.105,this.fireInterval*.9);if(this.weaponLevel>=2)this.pierce=Math.min(2,this.weaponLevel-1);this.nextWeaponAt=this.time+24;text=`${weaponName(this.weaponLevel)} · оружие получено`;}
+    this.emit('pickup',{text,x:t.x,z:t.z,kind:t.kind});
+  }
+  damageEntity(target,bullet){
+    target.hp-=bullet.damage;target.hit=.12;bullet.hitIds.add(target.id);bullet.remaining--;
+    const color=target===this.boss?'#f9a2c6':target.kind==='weapon'?'#ffcf78':target.kind==='speed'?'#d5fa58':target.kind==='squad'?'#9aece1':'#a2ed66';
+    this.emit('impact',{x:bullet.x,z:target.z,color,size:.5});
+    if(['squad','speed','weapon'].includes(target.kind)){
+      bullet.remaining=0;if(target.hp<=0)this.grant(target);
+    }else if(target.hp<=0){
+      target.dead=true;this.emit('kill',{x:target.x,z:target.z,kind:target===this.boss?'boss':target.kind});
+      if(target===this.boss){this.boss=null;this.bosses++;this.score+=1000;this.hp=Math.min(100,this.hp+22);this.nextBossAt=this.time+35;this.hazards=[];this.emit('bossDefeated',{number:this.bossNumber});}
+      else{this.kills++;this.score+=target.kind==='brute'?70:20;}
+    }
+  }
   step(dt){
     if(this.mode!=='playing')return;
-    dt=Math.min(.05,Math.max(0,dt));this.time+=dt;this.waveTime+=dt;this.hitFlash=Math.max(0,this.hitFlash-dt*3);
-    this.x+=(clamp(this.targetX,-4.9,4.9)-this.x)*Math.min(1,dt*13);
+    dt=clamp(dt,0,.05);this.time+=dt;this.hitFlash=Math.max(0,this.hitFlash-dt*3);
+    this.x+=(clamp(this.targetX,-4.8,4.8)-this.x)*Math.min(1,dt*14);
+    const phase=Math.floor(this.time/30);if(phase!==this.wave){this.wave=phase;this.emit('surge',{wave:phase});}
+    this.spawnTimer-=dt;
+    if(this.spawnTimer<=0){
+      this.spawnTimer=Math.max(.42,.7-this.time*.0015)*(this.boss?1.45:1);
+      const count=3+(this.wave>2?1:0);
+      if(this.enemies.length<210)for(let i=0;i<count;i++){
+        const x=(i-(count-1)/2)*.76+(this.random()-.5)*.24;
+        const kind=this.time>45&&this.random()<.1?'brute':this.time>60&&this.random()<.13?'runner':'normal';
+        this.spawnEnemy(x,-38-this.random()*3,kind);
+      }
+    }
+    this.leftTimer-=dt;this.rightTimer-=dt;
+    if(this.leftTimer<=0){this.leftTimer=4;if(this.targets.filter(t=>t.kind==='squad').length<6)this.spawnTarget('squad');}
+    if(this.rightTimer<=0){
+      this.rightTimer=5;const right=this.targets.filter(t=>t.kind!=='squad');
+      if(right.length<6)this.spawnTarget(!right.some(t=>t.kind==='weapon')&&this.time>=this.nextWeaponAt?'weapon':'speed');
+    }
+    if(!this.boss&&this.time>=this.nextBossAt)this.spawnBoss();
     this.fireTimer-=dt;
-    if(this.fireTimer<=0){this.fireTimer=this.fireInterval;const spots=formation(this.squad);for(const p of spots){this.bullets.push({id:++this.id,x:this.x+p.x,z:6+p.z,damage:this.damage,remaining:1+this.pierce,hitIds:new Set()});this.shots++;}this.emit('shoot');}
-    if(this.wave<3){
-      this.spawnTimer-=dt;
-      if(this.spawnTimer<=0&&this.waveTime<15){this.spawnTimer=[.95,.8,.67][this.wave];const count=2+this.wave;const anchor=(this.random()-.5)*8.8;for(let i=0;i<count;i++){const kind=this.wave>0&&this.random()<.14?'brute':this.wave>1&&this.random()<.24?'runner':'normal';this.spawnEnemy(clamp(anchor+(i-(count-1)/2)*.82,-5.7,5.7),-32-this.random()*6,kind);}}
-      if(!this.gateSpawned&&this.waveTime>3){this.gateSpawned=true;this.gates=[{id:++this.id,x:-3,z:-27,kind:'squad',label:'+3',subtitle:'БОЙЦА'},{id:++this.id,x:3,z:-27,kind:'power',label:'+30%',subtitle:'УРОН'}];}
-      if(!this.crateSpawned&&this.waveTime>7){this.crateSpawned=true;this.crates.push({id:++this.id,x:this.random()>.5?-2.8:2.8,z:-30,hp:22+this.wave*8,maxHp:22+this.wave*8});}
-    }else if(this.boss){
-      const b=this.boss;b.phase+=dt;b.z=Math.min(-15,b.z+dt*2.7);b.x=Math.sin(b.phase*.65)*3.3;b.attack-=dt;
-      if(b.attack<=0){b.attack=b.hp<b.maxHp*.5?2.8:3.7;this.hazards.push({id:++this.id,x:this.x,age:0,fired:false});this.emit('warning');if(this.enemies.length<6)for(let i=0;i<2;i++)this.spawnEnemy((this.random()-.5)*10,-29,'runner');}
+    if(this.fireTimer<=0){
+      this.fireTimer=this.fireInterval;const spots=formation(Math.min(this.squad,30));
+      for(const p of spots){this.bullets.push({id:++this.id,x:this.x+p.x,z:6+p.z,damage:this.damage*this.squad/spots.length,remaining:1+this.pierce,hitIds:new Set()});this.shots++;}
+      this.emit('shoot');
     }
-    for(const e of this.enemies){e.z+=dt*e.speed;e.phase+=dt*9;e.hit=Math.max(0,e.hit-dt);if(e.z>7.5&&!e.dead){e.dead=true;this.hurt(Math.abs(e.x-this.x)<1.9?(e.kind==='brute'?15:9):4);this.emit('impact',{x:e.x,z:e.z,color:'#ff5e4d',size:1});}}
-    for(const c of this.crates)c.z+=dt*4.8;
-    for(const gate of this.gates){gate.z+=dt*6;if(gate.z>=6.8&&!gate.used){gate.used=true;const touched=this.gates.find(g=>Math.abs(g.x-this.x)<2.4&&!g.taken);if(touched){touched.taken=true;if(touched.kind==='squad')this.squad=Math.min(24,this.squad+3);else this.damage*=1.3;this.emit('pickup',{text:touched.kind==='squad'?'+3 бойца':'+30% к урону',x:touched.x,z:7});}for(const g of this.gates)g.used=true;}}
-    for(const b of this.bullets){
-      const oldZ=b.z;b.z-=dt*48;
-      const hits=this.enemies.filter(e=>!e.dead&&!b.hitIds.has(e.id)&&Math.abs(b.x-e.x)<e.radius&&e.z+e.radius>=b.z&&e.z-e.radius<=oldZ).sort((a,c)=>c.z-a.z);
-      for(const e of hits){if(b.remaining<=0)break;this.hitEnemy(e,b);}
-      if(b.remaining>0)for(const c of this.crates){if(!c.dead&&Math.abs(b.x-c.x)<.95&&c.z+.9>=b.z&&c.z-.9<=oldZ){c.hp-=b.damage;b.remaining--;if(c.hp<=0){c.dead=true;this.cratesBroken++;this.score+=150;this.squad=Math.min(24,this.squad+2);this.emit('pickup',{text:'+2 бойца · ящик вскрыт',x:c.x,z:c.z});}break;}}
-      const boss=this.boss;if(b.remaining>0&&boss&&Math.abs(b.x-boss.x)<1.8&&boss.z+1.3>=b.z&&boss.z-1.3<=oldZ){boss.hp-=b.damage;b.remaining--;this.emit('impact',{x:b.x,z:boss.z,color:'#f9a2c6',size:.5});if(boss.hp<=0){this.emit('kill',{x:boss.x,z:boss.z,kind:'boss'});this.boss=null;this.finish(true);}}
+    for(const e of this.enemies){
+      e.z+=dt*e.speed;e.phase+=dt*8;e.hit=Math.max(0,e.hit-dt);
+      if(e.z>7.5&&!e.dead){e.dead=true;this.hurt(e.kind==='brute'?8:e.kind==='runner'?5:3);this.emit('impact',{x:e.x,z:e.z,color:'#ff5e4d',size:1});}
     }
-    for(const c of this.crates)if(c.z>8&&!c.dead){c.dead=true;if(Math.abs(c.x-this.x)<2)this.hurt(10);}
-    for(const h of this.hazards){h.age+=dt;if(h.age>1.3&&!h.fired){h.fired=true;this.emit('slam',{x:h.x,z:7});if(Math.abs(this.x-h.x)<1.6)this.hurt(18);}}
-    this.bullets=this.bullets.filter(b=>b.remaining>0&&b.z>-65);this.enemies=this.enemies.filter(e=>!e.dead);this.crates=this.crates.filter(c=>!c.dead);this.gates=this.gates.filter(g=>g.z<11);this.hazards=this.hazards.filter(h=>h.age<2);
-    if(this.mode==='playing'&&this.wave<3&&this.waveTime>16&&this.enemies.length===0)this.offerUpgrade();
+    for(const t of this.targets){t.z+=dt*2;t.hit=Math.max(0,t.hit-dt);if(t.z>9)t.dead=true;}
+    if(this.boss){
+      const b=this.boss;b.phase+=dt;b.z=Math.min(-15,b.z+dt*1.9);b.x=Math.sin(b.phase*.55)*.2;b.hit=Math.max(0,(b.hit||0)-dt);b.attack-=dt;
+      if(b.attack<=0){b.attack=b.hp<b.maxHp*.5?3:4.5;this.hazards.push({id:++this.id,x:this.x,age:0,fired:false});this.emit('warning');}
+    }
+    // Front targets absorb shots before anything behind them, including the boss.
+    const objects=[...this.enemies,...this.targets,...(this.boss?[this.boss]:[])].filter(o=>!o.dead).sort((a,b)=>b.z-a.z);
+    for(const bullet of this.bullets){
+      const oldZ=bullet.z;bullet.z-=dt*48;
+      for(const o of objects){
+        if(bullet.remaining<=0)break;
+        if(o.dead||bullet.hitIds.has(o.id)||Math.abs(bullet.x-o.x)>o.radius)continue;
+        const depth=o===this.boss?1.8:['squad','speed','weapon'].includes(o.kind)?.8:o.radius;
+        if(o.z+depth>=bullet.z&&o.z-depth<=oldZ)this.damageEntity(o,bullet);
+      }
+    }
+    for(const h of this.hazards){h.age+=dt;if(h.age>1.3&&!h.fired){h.fired=true;this.emit('slam',{x:h.x,z:7});if(Math.abs(this.x-h.x)<1.65)this.hurt(18);}}
+    this.enemies=this.enemies.filter(e=>!e.dead);this.targets=this.targets.filter(t=>!t.dead);this.hazards=this.hazards.filter(h=>h.age<2);this.bullets=this.bullets.filter(b=>b.remaining>0&&b.z>-56);
   }
 }
