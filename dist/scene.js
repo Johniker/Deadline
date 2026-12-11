@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {formation} from './core.js?v=0.5';
+import {formation} from './core.js?v=0.6';
 const C={road:0x263336,edge:0x41544f,acid:0xd5fa58,cyan:0x9beae6,night:0x12242a};
 const dummy=new T.Object3D();
 const box=new T.BoxGeometry(1,1,1),sphere=new T.SphereGeometry(1,9,7),capsule=new T.CapsuleGeometry(.29,.44,3,7);

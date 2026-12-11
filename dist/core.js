@@ -33,11 +33,14 @@ export class Game{
   }
   spawnBoss(){
     this.bossNumber=this.wave;const hp=waveConfig(this.wave).bossHp;
-    this.boss={id:++this.id,x:0,z:-24,hp,maxHp:hp,phase:0,attack:2.7,radius:1.7};this.lastBossAt=this.time;this.holdHorde(0);this.emit('boss',{number:this.wave});
+    this.boss={id:++this.id,x:0,z:-24,hp,maxHp:hp,phase:0,attack:2.7,radius:1.7};this.lastBossAt=this.time;
+    // Keep monsters already in front on the road; only the rear horde queues.
+    for(const e of this.enemies)e.aheadOfBoss=e.z>this.boss.z;
+    this.holdHorde(0);this.emit('boss',{number:this.wave});
   }
   holdHorde(dt){
-    const queues=[[],[],[]];for(const e of this.enemies)queues[e.x<-.5?0:e.x>.5?2:1].push(e);
-    for(const lane of queues){lane.sort((a,b)=>b.z-a.z);let line=this.boss.z-3.1;for(const e of lane){const intended=e.z+dt*e.speed;e.z=Math.min(intended,line);e.blocked=e.z<intended-.001;line=e.z-(e.kind==='brute'?1.9:1.35);}}
+    const queues=[[],[],[]];for(const e of this.enemies){if(e.aheadOfBoss){e.z+=dt*e.speed;e.blocked=false;}else queues[e.x<-.5?0:e.x>.5?2:1].push(e);}
+    for(const lane of queues){lane.sort((a,b)=>b.z-a.z);let line=this.boss.z-3.1;for(const e of lane){const intended=e.z+dt*e.speed;e.z=Math.max(e.z,Math.min(intended,line));e.blocked=e.z<intended-.001;line=e.z-(e.kind==='brute'?1.9:1.35);}}
   }
   hurt(n,losses=0){if(this.mode!=='playing')return;this.hp=Math.max(0,this.hp-n);this.damageTaken+=n;this.hitFlash=1;const lost=Math.min(this.squad,losses);this.squad-=lost;this.casualties+=lost;this.emit('hurt',{amount:n,lost});if(this.hp<=0||this.squad<=0)this.finish();}
   finish(){if(this.mode!=='playing')return;this.mode='lost';this.bullets=[];this.emit('finish');}
@@ -69,7 +72,7 @@ export class Game{
   step(dt){
     if(this.mode!=='playing')return;
     dt=clamp(dt,0,.05);this.time+=dt;this.waveTime+=dt;this.hitFlash=Math.max(0,this.hitFlash-dt*3);this.hurtGrace=Math.max(0,this.hurtGrace-dt);
-    const move=clamp(this.targetX,-4.8,4.8)-this.x;this.x+=clamp(move,-6.5*dt,6.5*dt);
+    this.x=clamp(this.targetX,-4.8,4.8);
     if(this.wave>=2&&!this.boss){this.rushTimer-=dt;if(this.rushTimer<=0){const config=waveConfig(this.wave),side=this.random()<.5?-1:1;this.rushTimer=Math.max(6.5,11-this.wave*.5);for(let i=0;i<config.rushCount&&this.enemies.length<210;i++){const e=this.spawnEnemy(i<2?side*1.98:(i%3-1)*1.85,-21-Math.floor(i/3)*1.5,i===0&&this.wave>=3?'runner':'normal');e.speed*=1.15;}this.emit('rush');}}
     this.spawnTimer-=dt;
     if(this.spawnTimer<=0){
