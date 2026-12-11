@@ -4,7 +4,10 @@ export function formation(n){const cols=Math.min(5,Math.ceil(Math.sqrt(n*1.5)));
 export const weaponName=level=>level===0?'Штурмовые винтовки':level===1?'Пулемёты':level===2?'Плазмомёты':`Ракетницы Mk ${level-2}`;
 export function weaponProfile(level){return level===0?{kind:'rifle',cadence:1,power:1,speed:28,pierce:0,radius:0,range:24}:level===1?{kind:'machine',cadence:.7,power:1.1,speed:43,pierce:0,radius:0,range:30}:level===2?{kind:'plasma',cadence:.9,power:1.2,speed:32,pierce:1,radius:.12,range:25}:{kind:'rocket',cadence:1.85,power:1.85,speed:24,pierce:0,radius:.1,splash:1.35,splashFactor:.25,splashTargets:3,range:25};}
 export const BALANCE={startDamage:3,startInterval:1.05,bulletSpeed:28,maxSquad:30,firstBossDelay:45,bossDelay:34};
-export function waveConfig(wave){const n=Math.max(0,wave-1);return{hp:6*1.48**n,interval:n===0?3:Math.max(.5,1.9/1.26**(n-1)),batch:n===0?1:Math.min(6,2+Math.floor((n+1)/2)),speed:n===0?.9:1.45+n*.33,bossHp:200+160*n+90*n*n+3*n*n*n,bossSpeed:n===0?.75:1+n*.22,rushCount:Math.min(7,3+n)};}
+export function waveConfig(wave){
+  const n=Math.max(0,wave-1),rate=1.05+Math.max(0,n-1)*.47;
+  return{hp:6*1.4**Math.min(n,3)*1.22**Math.max(0,n-3),interval:n===0?3:3/rate,batch:n===0?1:3,speed:n===0?.9:1.45+n*.27,bossHp:200+170*n+45*n*n,bossSpeed:n===0?.75:.85+n*.14,rushCount:Math.min(7,3+n)};
+}
 
 export class Game{
   constructor({random=Math.random,onEvent=()=>{}}={}){this.random=random;this.onEvent=onEvent;this.id=0;this.mode='menu';this.reset();}
