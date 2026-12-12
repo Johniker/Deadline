@@ -1,12 +1,12 @@
 import * as T from './vendor/three.module.js';
-import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.11';
-import {bossForWave} from './bosses.js?v=0.11';
-import {TRACK} from './track.js?v=0.11';
+import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.12';
+import {bossForWave} from './bosses.js?v=0.12';
+import {TRACK} from './track.js?v=0.12';
 
 export class CharacterStage{
   constructor(scene,onProgress){
     this.scene=scene;this.corpses=[];this.rigs=new Map();this.currentBoss=null;this.dyingBoss=null;this.attackTime=0;this.galleryIndex=null;this.drops=new Map();
-    this.ready=loadCharacterAssets(onProgress).then(library=>{this.library=library;this.batches={};this.farBatches={};for(const name of Object.keys(library.crowds)){const capacity=name==='survivor'?48:TRACK.maxEnemies+36;this.batches[name]=new AnimatedBatch(library.crowds[name],scene,capacity);this.farBatches[name]=new AnimatedBatch(library.crowds[name],scene,capacity,false);}return this;});
+    this.ready=loadCharacterAssets(onProgress).then(library=>{this.library=library;this.batches={};this.farBatches={};for(const name of Object.keys(library.crowds)){const capacity=name==='survivor'?64:TRACK.maxEnemies+36;this.batches[name]=new AnimatedBatch(library.crowds[name],scene,capacity);this.farBatches[name]=new AnimatedBatch(library.crowds[name],scene,capacity,false);}return this;});
   }
   kind(e){return e.kind==='brute'?'zombie-heavy':e.kind==='runner'||e.id%4===0?'zombie-maimed':'zombie';}
   weapon(){return this.prop('rifle',1.8);}

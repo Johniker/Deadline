@@ -1,10 +1,10 @@
 import * as T from './vendor/three.module.js';
-import {formation,weaponProfile} from './core.js?v=0.11';
-import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.11';
-import {CharacterStage} from './character-stage.js?v=0.11';
-import {installLighting,buildEnvironment} from './environment.js?v=0.11';
-import {PostFX} from './postfx.js?v=0.11';
-import {TRACK} from './track.js?v=0.11';
+import {formation,weaponProfile} from './core.js?v=0.12';
+import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.12';
+import {CharacterStage} from './character-stage.js?v=0.12';
+import {installLighting,buildEnvironment} from './environment.js?v=0.12';
+import {PostFX} from './postfx.js?v=0.12';
+import {TRACK} from './track.js?v=0.12';
 
 const sharedGeometry=new Set(Object.values(G));
 function labelSprite(){
@@ -23,6 +23,7 @@ export class GameScene{
     this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(48,1,.1,650);
     this.cameraX=0;this.ambientTime=0;this.shake=0;this.recoil=0;this.previousPlayerX=0;this.movement=0;
     this.targetModels=new Map();this.hazardModels=new Map();this.particles=[];this.blastRings=[];
+    this.farTargetPools=new Map();this.targetMatrix=new T.Matrix4();
     this.lighting=installLighting(this.scene,this.renderer,this.lowPower);
     const world=buildEnvironment(this.scene);this.world=world.world;this.dust=world.motes;this.dustData=world.moteData;
     this.characters=new CharacterStage(this.scene,onProgress);this.ready=this.characters.ready;
@@ -67,13 +68,28 @@ export class GameScene{
   }
   updateTargetLabel(model,target,weaponLevel){
     const key=Math.ceil(target.hp)+':'+weaponLevel;if(key===model.userData.lastKey)return;model.userData.lastKey=key;
-    const sp=model.userData.label,ctx=sp.userData.canvas.getContext('2d'),color=target.kind==='squad'?'#9aece1':target.kind==='speed'?'#d5fa58':'#ffce98';
-    ctx.clearRect(0,0,512,256);const fill=ctx.createLinearGradient(0,0,512,256);fill.addColorStop(0,'#1c3445f0');fill.addColorStop(1,'#0c1826ef');ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(8,5,496,245,18);ctx.fill();ctx.strokeStyle=color+'77';ctx.lineWidth=2;ctx.stroke();
-    ctx.fillStyle=color;ctx.fillRect(8,28,5,76);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 35px Arial';
-    const weapon=target.kind==='weapon';ctx.fillText(weapon?['ПУЛЕМЁТ','ПЛАЗМА','РАКЕТЫ'][Math.min(2,weaponLevel)]:target.kind==='squad'?'ПОПОЛНЕНИЕ':'СКОРОСТРЕЛЬНОСТЬ',256,43);
-    ctx.font='800 95px Arial';ctx.fillStyle='#f0f3e8';ctx.fillText(weapon?String(Math.max(0,Math.ceil(target.hp))):target.kind==='squad'?'+1':'+8%',256,120);
-    ctx.font='500 24px Arial';ctx.fillStyle='#b1c2ca';ctx.fillText(weapon?'УРОНА ДО ОРУЖИЯ':target.kind==='squad'?'БОЕЦ':'ТЕМП ОГНЯ',256,188);
-    ctx.fillStyle=color+'33';ctx.fillRect(32,220,448,6);ctx.fillStyle=color;ctx.fillRect(32,220,448*(weapon?Math.max(0,target.hp/target.maxHp):Math.min(1,1-target.hp/target.maxHp)),6);sp.userData.texture.needsUpdate=true;
+    const sp=model.userData.label,ctx=sp.userData.canvas.getContext('2d'),color=target.kind==='squad'?'#36c4ac':target.kind==='speed'?'#738de0':'#edaa46';
+    ctx.clearRect(0,0,512,256);ctx.fillStyle='#142e4b';ctx.beginPath();ctx.roundRect(8,16,496,236,36);ctx.fill();
+    const fill=ctx.createLinearGradient(0,8,0,235);fill.addColorStop(0,color);fill.addColorStop(1,target.kind==='squad'?'#198778':target.kind==='speed'?'#475fa7':'#b96c2b');ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(9,7,494,230,34);ctx.fill();ctx.strokeStyle='#163453';ctx.lineWidth=9;ctx.stroke();
+    ctx.strokeStyle='#ffffff55';ctx.lineWidth=5;ctx.beginPath();ctx.roundRect(22,20,468,204,25);ctx.stroke();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 33px Trebuchet MS,Arial';
+    const weapon=target.kind==='weapon';ctx.fillStyle='#f4faff';ctx.shadowColor='#16345388';ctx.shadowOffsetY=3;ctx.fillText(weapon?['ПУЛЕМЁТ','ПЛАЗМА','РАКЕТЫ'][Math.min(2,weaponLevel)]:target.kind==='squad'?'БОЕЦ':'СКОРОСТЬ',256,44);
+    ctx.font='900 111px Trebuchet MS,Arial';ctx.lineWidth=8;ctx.strokeStyle='#163453';const value=target.distant&&weapon?'?':weapon?String(Math.max(0,Math.ceil(target.hp))):target.kind==='squad'?'+1':'+8%';ctx.strokeText(value,256,117);ctx.fillStyle='#fff9e6';ctx.fillText(value,256,117);ctx.shadowOffsetY=0;
+    ctx.fillStyle='#163453';ctx.beginPath();ctx.roundRect(35,193,442,22,10);ctx.fill();const progress=weapon?Math.max(0,target.hp/target.maxHp):Math.min(1,1-target.hp/target.maxHp);if(progress>0){ctx.fillStyle='#ffe07f';ctx.beginPath();ctx.roundRect(40,198,432*progress,12,6);ctx.fill();}sp.userData.texture.needsUpdate=true;
+  }
+  renderFarTargets(targets,weaponLevel){
+    for(const kind of ['squad','speed','weapon']){
+      const actors=targets.filter(t=>t.kind===kind);let pool=this.farTargetPools.get(kind);
+      if(!pool&&actors.length){
+        const template=this.createTarget({kind},weaponLevel);template.updateMatrixWorld(true);const parts=[];
+        template.traverse(part=>{if(part.isMesh){const batch=instances(part.geometry,part.material,64,this.scene,1,false);batch.receiveShadow=false;parts.push({batch,local:part.matrixWorld.clone()});}});
+        const label=template.userData.label,labelBatch=instances(new T.PlaneGeometry(2.85,1.43),new T.MeshBasicMaterial({map:label.userData.texture,transparent:true,depthTest:false,depthWrite:false}),64,this.scene,1,false);labelBatch.receiveShadow=false;labelBatch.renderOrder=2;
+        pool={template,parts,labelBatch};template.removeFromParent();this.farTargetPools.set(kind,pool);
+      }
+      if(!pool)continue;
+      for(const{batch,local}of pool.parts){batch.count=actors.length;for(let i=0;i<actors.length;i++){this.targetMatrix.makeTranslation(actors[i].x,0,actors[i].z).multiply(local);batch.setMatrixAt(i,this.targetMatrix);}batch.instanceMatrix.needsUpdate=true;}
+      if(actors.length)this.updateTargetLabel(pool.template,{...actors[0],hp:0,maxHp:1,distant:true},weaponLevel);
+      pool.labelBatch.count=actors.length;for(let i=0;i<actors.length;i++){this.targetMatrix.compose(new T.Vector3(actors[i].x,kind==='squad'?3.02:2.67,actors[i].z),this.camera.quaternion,new T.Vector3(1,1,1));pool.labelBatch.setMatrixAt(i,this.targetMatrix);}pool.labelBatch.instanceMatrix.needsUpdate=true;
+    }
   }
   disposeModel(g){
     const materials=new Set(),geometries=new Set();g.traverse(n=>{if(n.material)materials.add(n.material);if(n.geometry&&!sharedGeometry.has(n.geometry))geometries.add(n.geometry);});
@@ -131,8 +147,9 @@ export class GameScene{
     for(let i=0;i<this.muzzle.count;i++){const p=soldiers[i],s=.06+this.recoil*.09;set(this.muzzle,i,p.x+.075,1.05,p.z-.98,s,s,s*2.7);}this.muzzle.instanceMatrix.needsUpdate=true;
     this.flash.position.set(game.x,2.2,5.6);this.flash.intensity=active?this.recoil*24:0;
     this.renderProjectiles(menu?[]:game.bullets,dt);
-    const ids=new Set(targetList.map(o=>o.id));for(const[id,m]of this.targetModels)if(!ids.has(id)){this.disposeModel(m);this.targetModels.delete(id);}
-    for(const o of targetList){let m=this.targetModels.get(o.id);if(!m){m=this.createTarget(o,game.weaponLevel);this.targetModels.set(o.id,m);}m.position.set(o.x,0,o.z);m.userData.glow.emissiveIntensity=o.hit>0?2:.65;if(m.userData.ammo)m.userData.ammo.rotation.y=.35+Math.sin(t*.8)*.16;m.userData.chargeLights?.forEach((lamp,i)=>lamp.material.emissiveIntensity=o.hit>0?2.2:Math.floor(t*4)%3===i?1.4:.15);if(m.userData.gun){m.userData.gun.rotation.y=.3+Math.sin(t*1.1)*.18;m.userData.gun.position.y=1.28+Math.sin(t*2)*.08;}this.updateTargetLabel(m,o,game.weaponLevel);}
+    const nearTargets=targetList.filter(o=>o.z>=-55);this.renderFarTargets(targetList.filter(o=>o.z<-55),game.weaponLevel);
+    const ids=new Set(nearTargets.map(o=>o.id));for(const[id,m]of this.targetModels)if(!ids.has(id)){this.disposeModel(m);this.targetModels.delete(id);}
+    for(const o of nearTargets){let m=this.targetModels.get(o.id);if(!m){m=this.createTarget(o,game.weaponLevel);this.targetModels.set(o.id,m);}m.position.set(o.x,0,o.z);m.userData.glow.emissiveIntensity=o.hit>0?2:.65;if(m.userData.ammo)m.userData.ammo.rotation.y=.35+Math.sin(t*.8)*.16;m.userData.chargeLights?.forEach((lamp,i)=>lamp.material.emissiveIntensity=o.hit>0?2.2:Math.floor(t*4)%3===i?1.4:.15);if(m.userData.gun){m.userData.gun.rotation.y=.3+Math.sin(t*1.1)*.18;m.userData.gun.position.y=1.28+Math.sin(t*2)*.08;}this.updateTargetLabel(m,o,game.weaponLevel);}
     const hazards=new Set(game.hazards.map(h=>h.id));for(const[id,m]of this.hazardModels)if(!hazards.has(id)){m.removeFromParent();m.geometry.dispose();m.material.dispose();this.hazardModels.delete(id);}
     for(const h of game.hazards){let m=this.hazardModels.get(h.id);if(!m){m=mesh(new T.PlaneGeometry(3.2,24),unlit(0xffb25f,{transparent:true,opacity:.2,depthWrite:false,side:T.DoubleSide}),this.scene,h.x,.045,0);m.rotation.x=-Math.PI/2;m.castShadow=false;this.hazardModels.set(h.id,m);}m.material.opacity=h.fired?.46:.1+.22*Math.abs(Math.sin(h.age*13));}
     this.particles=this.particles.filter(p=>p.life>0);

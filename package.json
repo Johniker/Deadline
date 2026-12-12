@@ -1,7 +1,7 @@
 {
   "name": "deadlane-prototype",
-  "version": "0.11.0",
+  "version": "0.13.0",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "node server.mjs", "test": "node --test tests/game.test.js tests/assets.test.js" }
+  "scripts": { "dev": "node server.mjs", "test": "node --test tests/game.test.js tests/assets.test.js tests/audio.test.js" }
 }

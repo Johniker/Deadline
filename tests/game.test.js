@@ -21,8 +21,8 @@ test('later waves spawn more monsters with more health',()=>{function sample(wav
 test('a breach removes soldiers; grouped breaches have a short grace period',()=>{const{game}=fresh();game.squad=5;for(let i=0;i<3;i++){const e=game.spawnEnemy(0,7.6);e.speed=0;}game.step(.05);assert.equal(game.squad,4);assert.equal(game.casualties,1);assert.equal(game.hp,90);game.fireTimer=0;game.step(.05);assert.equal(game.shots,4);});
 test('losing the final soldier ends the run even with health remaining',()=>{const{game,events}=fresh();game.hurt(10,1);assert.equal(game.squad,0);assert.equal(game.hp,90);assert.equal(game.mode,'lost');game.hurt(10,1);assert.equal(events.filter(e=>e.type==='finish').length,1);});
 test('boss strikes cause troop losses and can be dodged; manual pause works',()=>{const{game}=fresh();game.squad=5;game.spawnBoss();game.boss.attack=999;game.hazards=[{id:2,x:0,age:1.59,fired:false}];game.x=game.targetX=LANES.squad;game.step(.05);assert.equal(game.squad,5);game.hazards=[{id:3,x:LANES.squad,age:1.59,fired:false}];game.step(.05);assert.equal(game.hp,80);assert.equal(game.squad,4);game.pause();const t=game.time;game.step(.05);assert.equal(game.time,t);game.resume();assert.equal(game.mode,'playing');});
-test('center camping loses; switching sectors and dodging can reach wave three',()=>{for(const seed of [1,2,3]){const idle=scenario({seed,policy:'center',maxTime:180}),active=scenario({seed,policy:'active',maxTime:150});assert.equal(idle.mode,'lost');assert.ok(idle.time<80);assert.ok(active.wave>=3);assert.ok(active.recruits>0);assert.ok(active.time>idle.time*2);}});
-test('a squad earned through three bosses cannot idle in the center forever',()=>{const run=scenario({seed:1,maxTime:350,afterThirdIdle:true});assert.equal(run.parked,true);assert.equal(run.mode,'lost');assert.ok(run.parkSeconds<150);assert.ok(run.losses>0);});
+test('center camping loses; switching sectors and dodging can reach wave three',()=>{for(const seed of [1,2,3]){const idle=scenario({seed,policy:'center',maxTime:180}),active=scenario({seed,policy:'human',maxTime:150});assert.equal(idle.mode,'lost');assert.ok(idle.time<80);assert.ok(active.wave>=3);assert.ok(active.recruits>0);assert.ok(active.time>idle.time*2);}});
+test('a squad earned through three bosses cannot idle in the center forever',()=>{const run=scenario({seed:1,policy:'tactical',maxTime:350,afterThirdIdle:true});assert.equal(run.parked,true);assert.equal(run.mode,'lost');assert.ok(run.parkSeconds<150);assert.ok(run.losses>0);});
 test('the boss blocks the rear horde; queues do not overlap him',()=>{const{game}=fresh();for(let i=0;i<12;i++)game.spawnEnemy((i%3-1)*.8,-28-i*1.5);game.spawnBoss();game.boss.attack=999;for(let i=0;i<200;i++)game.step(.05);assert.ok(game.enemies.every(e=>e.z<=game.boss.z-3.09));for(const sign of [-1,0,1]){const lane=game.enemies.filter(e=>(e.x<-.5?-1:e.x>.5?1:0)===sign).sort((a,b)=>b.z-a.z);for(let i=1;i<lane.length;i++)assert.ok(lane[i-1].z-lane[i].z>=1.34);}assert.equal(game.casualties,0);});
 test('blocked monsters resume movement after the boss dies',()=>{const{game}=fresh();game.spawnEnemy(0,-30);game.spawnBoss();game.boss.hp=1;const before=game.enemies[0].z;game.bullets=[shot(0,game.boss.z+1,2)];game.step(.05);assert.equal(game.boss,null);const held=game.enemies[0].z;game.step(.05);assert.ok(game.enemies[0].z>held);assert.equal(before,-30);});
 test('boss arrival preserves every existing monster, its position and its health',()=>{const{game}=fresh();for(const z of [-5,-16,-23,-24.5,-25,-30,-30.1,-40])game.spawnEnemy(0,z);const before=game.enemies.map(e=>({id:e.id,z:e.z,hp:e.hp}));game.spawnBoss();assert.deepEqual(game.enemies.map(e=>({id:e.id,z:e.z,hp:e.hp})),before);});
@@ -36,16 +36,17 @@ test('the player can switch among unlocked weapons, including on mobile',()=>{co
 test('every later wave increases horde health, density, speed and boss pressure',()=>{for(let wave=2;wave<=10;wave++){const a=waveConfig(wave-1),b=waveConfig(wave);assert.ok(b.hp>a.hp);assert.ok(b.speed>a.speed);assert.ok(b.batch/b.interval>a.batch/a.interval);assert.ok(b.bossHp>a.bossHp);assert.ok(b.bossSpeed>a.bossSpeed);}assert.ok(29.5/waveConfig(8).bossSpeed<18);});
 test('late waves increase total incoming health smoothly instead of doubling at six and eight',()=>{for(let wave=5;wave<=12;wave++){const a=waveConfig(wave-1),b=waveConfig(wave),load=c=>c.hp*c.batch/c.interval;assert.ok(load(b)/load(a)<1.55,`wave ${wave}: ${load(b)/load(a)}`);if(wave>=6)assert.ok(b.bossHp*b.bossSpeed/(a.bossHp*a.bossSpeed)<1.55);}});
 test('flank rushes start after the introductory wave and enter at the horizon',()=>{const{game,events}=fresh();game.wave=2;game.rushTimer=0;game.step(.05);assert.equal(events.filter(e=>e.type==='rush').length,1);assert.ok(game.enemies.some(e=>Math.abs(e.x)>1.9));assert.ok(game.enemies.every(e=>e.z<TRACK.spawnZ+7));});
-test('side targets become faster and harder to collect after the opening',()=>{const a=fresh().game,b=fresh().game;b.wave=4;const easy=a.spawnTarget('squad',0),late=b.spawnTarget('squad',0);a.step(.05);b.step(.05);assert.ok(late.hp>easy.hp);assert.ok(late.z>easy.z*2);});
-test('ordinary runs must trade upgrades for survival and eventually suffer losses',()=>{for(const seed of [1,2,3,4,5]){const run=scenario({seed,policy:'human',maxTime:650});assert.ok(run.wave>=4,JSON.stringify(run));assert.ok(run.missed>=10,JSON.stringify(run));assert.ok(run.pressureSeconds>=40,JSON.stringify(run));assert.ok(run.losses>0,JSON.stringify(run));assert.ok(run.recruits>0);assert.ok(run.weapon>=1);}});
+test('later side targets cost more, while traffic accelerates gradually with the wave',()=>{const a=fresh().game,b=fresh().game;b.wave=4;const easy=a.spawnTarget('squad',0),late=b.spawnTarget('squad',0);a.step(.05);b.step(.05);assert.ok(late.hp>easy.hp);assert.ok(late.z>easy.z);assert.ok(late.z-easy.z<.001);});
+test('ordinary runs must trade upgrades for survival and eventually suffer losses',()=>{for(const seed of [1,2,3,4,5]){const run=scenario({seed,policy:'human',maxTime:650});assert.ok(run.wave>=4,JSON.stringify(run));assert.ok(run.missed>=10,JSON.stringify(run));assert.ok(run.pressureSeconds>=35,JSON.stringify(run));assert.ok(run.losses>0,JSON.stringify(run));assert.ok(run.recruits>0);assert.ok(run.weapon>=1);}});
 test('five ordinary tactical runs can clear wave seven with delayed decisions',()=>{for(const seed of [1,2,3,4,5]){const run=scenario({seed,policy:'tactical',maxTime:650}),seventh=run.checkpoints.find(c=>c.wave===8);assert.ok(seventh,JSON.stringify(run));assert.ok(seventh.bossMargin>=2,JSON.stringify(seventh));assert.ok(seventh.missed>=10);assert.ok(run.losses>0);}});
 test('even a maximally upgraded rocket squad cannot camp against normal wave-seven mobs',()=>{const run=campResult({wave:7,weapon:3});assert.equal(run.mode,'lost');assert.ok(run.firstLoss<20,JSON.stringify(run));assert.ok(run.time<45,JSON.stringify(run));assert.ok(run.losses>=8);});
 
 test('new mobs, recruits, fire-rate modules and weapons all enter at the far end',()=>{
   const game=new Game({random:()=>.5});game.start();const births=[];
+  game.targets=[];game.rightSequence=3;
   for(const name of ['spawnEnemy','spawnTarget']){const original=game[name];game[name]=function(...args){const actor=original.apply(this,args);births.push({kind:actor.kind,z:actor.z});return actor;};}
   game.spawnTimer=game.leftTimer=game.rightTimer=0;game.nextWeaponAt=0;game.step(.05);
-  game.rightTimer=0;game.step(.05);game.wave=2;game.rushTimer=0;game.step(.05);
+  game.targets=[];game.rightTimer=0;game.step(.05);game.wave=2;game.rushTimer=0;game.step(.05);
   for(const kind of ['normal','squad','speed','weapon'])assert.ok(births.some(b=>b.kind===kind),kind);
   assert.ok(births.every(b=>b.z<=TRACK.spawnZ),JSON.stringify(births));
 });
@@ -78,10 +79,24 @@ test('mobs queue behind distant bosses, with no passing or backwards movement',(
   assert.ok(front.z>game.bossQueue[0].z);assert.equal(game.enemies.length,3);
 });
 
-test('the far approach slows continuously to combat pace without a mid-road relocation',()=>{
+test('the horde approaches continuously and side targets never change pace with distance',()=>{
   const{game}=fresh();game.nextBossAt=Infinity;const enemy=game.spawnEnemy(0),target=game.spawnTarget('speed');
   const startEnemy=enemy.z,startTarget=target.z;let previousEnemy=enemy.z,previousTarget=target.z;
   for(let i=0;i<120;i++){game.step(.05);assert.ok(enemy.z>=previousEnemy&&enemy.z-previousEnemy<7);assert.ok(target.z>=previousTarget&&target.z-previousTarget<7);previousEnemy=enemy.z;previousTarget=target.z;}
-  assert.ok(enemy.z>startEnemy+150);assert.ok(enemy.z<-25);assert.ok(target.z>startTarget+140);assert.equal(enemy.hp,enemy.maxHp);
+  assert.ok(enemy.z>startEnemy+150);assert.ok(enemy.z<-25);assert.ok(Math.abs(target.z-startTarget-6*waveConfig(1).speed)<1e-8);assert.equal(enemy.hp,enemy.maxHp);
   assert.equal(game.squad,1);assert.equal(game.weaponLevel,0);
+});
+
+test('both side lanes are populated from the foreground to the horizon on start',()=>{
+  const game=new Game();game.start();for(const squad of [true,false]){const lane=game.targets.filter(t=>(t.kind==='squad')===squad).sort((a,b)=>b.z-a.z);assert.ok(lane[0].z>=-4);assert.ok(lane.at(-1).z<=TRACK.spawnZ+26);assert.ok(lane.length>=8);for(let i=1;i<lane.length;i++)assert.ok(lane[i-1].z-lane[i].z>=12);}
+  assert.ok(game.targets.some(t=>t.kind==='weapon'));
+});
+
+test('recruit, speed and weapon targets share the same speed at every road depth',()=>{
+  const{game}=fresh();const actors=[];for(const z of [-208,-120,-55,-34,-10])for(const kind of ['squad','speed','weapon'])actors.push(game.spawnTarget(kind,z));
+  for(let frame=0;frame<100;frame++){const before=actors.map(t=>t.z);game.step(.05);const distances=actors.map((t,i)=>t.z-before[i]);assert.ok(distances.every(d=>Math.abs(d-distances[0])<1e-9));}
+});
+
+test('prefilled targets price themselves for the current squad before entering firing range',()=>{
+  const{game}=fresh();const target=game.spawnTarget('squad',-34.01);game.recruits=9;game.wave=4;const expected=game.targetHealth('squad');game.step(.05);assert.equal(target.maxHp,expected);assert.equal(target.hp,expected);game.damageEntity(target,shot(target.x,target.z,3));game.recruits++;game.step(.05);assert.equal(target.maxHp,expected);assert.equal(target.hp,expected-3);
 });

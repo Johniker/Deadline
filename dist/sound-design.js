@@ -1,0 +1,49 @@
+// Original, deterministic sound design. One short sound represents a squad volley.
+export const SHOT_SPECS=Object.freeze({
+  rifle:{duration:.135,gain:.24,cooldown:.075,cutoff:4600},
+  machine:{duration:.115,gain:.20,cooldown:.06,cutoff:3900},
+  plasma:{duration:.22,gain:.22,cooldown:.11,cutoff:3500},
+  rocket:{duration:.34,gain:.29,cooldown:.17,cutoff:1800}
+});
+function noiseSource(seed){let state=seed>>>0;return()=>{state=(1664525*state+1013904223)>>>0;return state/2147483648-1;};}
+function finish(samples,sampleRate,peak=.76){
+  // Remove subsonic/DC energy and taper both ends; no clicks or full-scale peaks.
+  const a=Math.exp(-2*Math.PI*48/sampleRate);let previous=0,filtered=0,max=0;
+  for(let i=0;i<samples.length;i++){const value=a*(filtered+samples[i]-previous);previous=samples[i];filtered=value;const fade=Math.min(1,i/(sampleRate*.0007),(samples.length-1-i)/(sampleRate*.012));samples[i]=value*Math.max(0,fade);max=Math.max(max,Math.abs(samples[i]));}
+  if(max)for(let i=0;i<samples.length;i++)samples[i]*=peak/max;
+  return samples;
+}
+export function makeShot(kind='rifle',variant=0,sampleRate=44100){
+  const spec=SHOT_SPECS[kind]||SHOT_SPECS.rifle,random=noiseSource(911+variant*179+Object.keys(SHOT_SPECS).indexOf(kind)*7919),samples=new Float32Array(Math.ceil(sampleRate*spec.duration));
+  const alpha=1-Math.exp(-2*Math.PI*spec.cutoff/sampleRate),tuning=1+(variant-1)*.018;let low=0,phase=0;
+  for(let i=0;i<samples.length;i++){
+    const t=i/sampleRate;low+=alpha*(random()-low);let value;
+    if(kind==='plasma'){
+      phase+=2*Math.PI*(170+510*Math.exp(-t*28))*tuning/sampleRate;
+      value=(Math.sin(phase)+.22*Math.sin(phase*2.013))*.42*Math.exp(-t*23)+low*.20*Math.exp(-t*39);
+    }else if(kind==='rocket'){
+      phase+=2*Math.PI*(55+85*Math.exp(-t*29))*tuning/sampleRate;
+      const air=(1-Math.exp(-t*180))*Math.exp(-t*19);
+      value=low*air*2.5+Math.sin(phase)*.24*Math.exp(-t*22);
+    }else{
+      const machine=kind==='machine',tail=machine?.014:.022;
+      phase+=2*Math.PI*(70+(machine?110:170)*Math.exp(-t*80))*tuning/sampleRate;
+      const crack=Math.exp(-t/tail)+(machine&&t>.027?.48*Math.exp(-(t-.027)/.011):0);
+      const bolt=t>.052?Math.exp(-(t-.052)/.007)*.12:0;
+      value=low*(1.3*crack+bolt)+Math.sin(phase)*.25*Math.exp(-t*42);
+    }
+    samples[i]=value;
+  }
+  return finish(samples,sampleRate);
+}
+export function makeDrum(kind,sampleRate=44100){
+  const duration={kick:.24,snare:.17,hat:.065,rim:.09}[kind]||.1,samples=new Float32Array(Math.ceil(duration*sampleRate)),random=noiseSource(191+kind.length*311);let phase=0,low=0;
+  for(let i=0;i<samples.length;i++){
+    const t=i/sampleRate,n=random();low+=.21*(n-low);
+    if(kind==='kick'){phase+=2*Math.PI*(48+100*Math.exp(-t*42))/sampleRate;samples[i]=Math.sin(phase)*Math.exp(-t*23)+n*.06*Math.exp(-t*180);}
+    else if(kind==='snare')samples[i]=(n-low)*Math.exp(-t*40)*.75+Math.sin(t*2*Math.PI*185)*Math.exp(-t*50)*.3;
+    else if(kind==='hat')samples[i]=(n-low)*Math.exp(-t*90);
+    else samples[i]=(Math.sin(t*2*Math.PI*920)*.6+Math.sin(t*2*Math.PI*1460)*.25)*Math.exp(-t*85)+n*.08*Math.exp(-t*100);
+  }
+  return finish(samples,sampleRate,.7);
+}
