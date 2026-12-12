@@ -1,9 +1,10 @@
 import * as T from './vendor/three.module.js';
-import {formation,weaponProfile} from './core.js?v=0.10';
-import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.10';
-import {CharacterStage} from './character-stage.js?v=0.10';
-import {installLighting,buildEnvironment} from './environment.js?v=0.10';
-import {PostFX} from './postfx.js?v=0.10';
+import {formation,weaponProfile} from './core.js?v=0.11';
+import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.11';
+import {CharacterStage} from './character-stage.js?v=0.11';
+import {installLighting,buildEnvironment} from './environment.js?v=0.11';
+import {PostFX} from './postfx.js?v=0.11';
+import {TRACK} from './track.js?v=0.11';
 
 const sharedGeometry=new Set(Object.values(G));
 function labelSprite(){
@@ -19,7 +20,7 @@ export class GameScene{
     this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,this.lowPower?1.25:1.75));this.renderer.outputColorSpace=T.SRGBColorSpace;
     this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.info.autoReset=false;
-    this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(48,1,.1,180);
+    this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(48,1,.1,650);
     this.cameraX=0;this.ambientTime=0;this.shake=0;this.recoil=0;this.previousPlayerX=0;this.movement=0;
     this.targetModels=new Map();this.hazardModels=new Map();this.particles=[];this.blastRings=[];
     this.lighting=installLighting(this.scene,this.renderer,this.lowPower);
@@ -84,7 +85,7 @@ export class GameScene{
   event(e){
     this.characters.event(e);
     if(e.type==='weaponDrop'){this.particlesAt(e.x,e.z,'#ffd3a0',45,true);this.shake=.12;}
-    if(e.type==='boss'){this.shake=.2;this.particlesAt(0,-24,'#c7ba9c',45,true);}
+    if(e.type==='boss'){this.shake=.2;}
     if(e.type==='kill')this.particlesAt(e.x,e.z,e.kind==='boss'?'#ff9e7d':e.kind==='runner'?'#b8a77f':'#a2b3a0',e.kind==='boss'?100:14,e.kind==='boss');
     if(e.type==='impact')this.particlesAt(e.x,e.z,e.color,4);
     if(e.type==='pickup')this.particlesAt(e.x,e.z,e.kind==='squad'?'#9aece1':e.kind==='weapon'?'#ffcf98':'#d5fa58',32);
@@ -118,14 +119,14 @@ export class GameScene{
     const menu=game.mode==='menu',t=this.ambientTime,active=game.mode==='playing';
     const target=menu&&!this.mobile?-7.7:0;this.cameraX+=(target-this.cameraX)*Math.min(1,dt*4);this.shake=Math.max(0,this.shake-dt);const jitter=this.shake*(Math.random()-.5)*.4;
     const gallery=this.characters.galleryIndex!==null;
-    if(gallery){this.camera.position.set(this.mobile?4:5,this.mobile?8:6.8,this.mobile?20:14);this.camera.lookAt(0,this.mobile?1.4:2.7,0);}else if(this.inspectionCamera){this.camera.position.copy(this.inspectionCamera.position);this.camera.lookAt(this.inspectionCamera.target);}else{this.camera.position.set(this.cameraX+jitter,23,26);this.camera.lookAt(this.cameraX,0,this.mobile?-9:-10);}this.camera.updateMatrixWorld();
+    if(gallery){this.camera.position.set(this.mobile?4:5,this.mobile?8:6.8,this.mobile?20:14);this.camera.lookAt(0,this.mobile?1.4:2.7,0);}else if(this.inspectionCamera){this.camera.position.copy(this.inspectionCamera.position);this.camera.lookAt(this.inspectionCamera.target);}else{this.camera.position.set(this.cameraX+jitter,22,30);this.camera.lookAt(this.cameraX,0,-15);}this.camera.updateMatrixWorld();
     for(let i=0;i<this.dustData.length;i++){const d=this.dustData[i];set(this.dust,i,d.x+Math.sin(t*.2+i)*.3,d.y,((d.z+t*.35+70)%85)-65,d.s,d.s,d.s);}this.dust.count=this.dustData.length;this.dust.instanceMatrix.needsUpdate=true;
     const weapon=weaponProfile(game.equippedLevel()).kind;this.recoil=Math.max(0,this.recoil-dt*10);
     this.movement=Math.min(1,Math.max(Math.abs(game.x-this.previousPlayerX)*5,this.movement-dt*3));this.previousPlayerX=game.x;
     const soldiers=formation(menu?1:Math.min(30,game.squad)).map(p=>({x:(menu?0:game.x)+p.x,z:7+p.z,phase:t*13,moving:active&&this.movement>.03}));
     const enemies=menu?this.preview.map(e=>({...e,z:e.z+Math.sin(t*.45+e.phase)*.4,phase:e.phase+t*4})):game.enemies;
     const targetList=gallery||!this.characters.library?[]:menu?[{id:'p1',kind:'squad',x:-4.2,z:-3,hp:22,maxHp:22},{id:'p2',kind:'squad',x:-4.2,z:-14,hp:22,maxHp:22},{id:'p3',kind:'speed',x:4.2,z:-3,hp:34,maxHp:34},{id:'p4',kind:'weapon',x:4.2,z:-20,hp:300,maxHp:300}]:game.targets;
-    this.characters.render({game,soldiers,enemies:enemies.slice(0,210),recruitTargets:targetList.filter(o=>o.kind==='squad'),menu,t:menu?t:game.time,dt:active||menu?dt:0,movement:this.movement,recoil:this.recoil});
+    this.characters.render({game,soldiers,enemies:enemies.slice(0,TRACK.maxEnemies),recruitTargets:targetList.filter(o=>o.kind==='squad'),menu,t:menu?t:game.time,dt:active||menu?dt:0,movement:this.movement,recoil:this.recoil});
     this.muzzle.count=active&&!gallery&&this.recoil>.35?soldiers.length:0;
     for(let i=0;i<this.muzzle.count;i++){const p=soldiers[i],s=.06+this.recoil*.09;set(this.muzzle,i,p.x+.075,1.05,p.z-.98,s,s,s*2.7);}this.muzzle.instanceMatrix.needsUpdate=true;
     this.flash.position.set(game.x,2.2,5.6);this.flash.intensity=active?this.recoil*24:0;

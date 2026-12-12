@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.js';
 import {GLTFLoader} from './vendor/addons/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/addons/SkeletonUtils.js';
-import {BOSSES} from './bosses.js?v=0.10';
+import {BOSSES} from './bosses.js?v=0.11';
 
 const root=new URL('./assets/models/',import.meta.url);
 function smoothGroups(geometry){
@@ -97,12 +97,12 @@ function wireAnimation(material,part,depth=false){
 }
 const dummy=new T.Object3D();
 export class AnimatedBatch{
-  constructor(asset,parent,capacity=270){
+  constructor(asset,parent,capacity=270,shadows=true){
     this.asset=asset;this.capacity=capacity;this.group=new T.Group();parent.add(this.group);this.parts=[];
     for(const part of asset.parts){
       const geometry=part.geometry.clone(),frames=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3),alpha=new T.InstancedBufferAttribute(new Float32Array(capacity),1),hit=new T.InstancedBufferAttribute(new Float32Array(capacity),1);
       geometry.setAttribute('animFrame',frames);geometry.setAttribute('actorAlpha',alpha);geometry.setAttribute('actorHit',hit);
-      const material=wireAnimation(part.material.clone(),part),mesh=new T.InstancedMesh(geometry,material,capacity);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.count=0;mesh.customDepthMaterial=wireAnimation(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),part,true);this.group.add(mesh);this.parts.push({mesh,frames,alpha,hit});
+      const material=wireAnimation(part.material.clone(),part),mesh=new T.InstancedMesh(geometry,material,capacity);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.castShadow=shadows;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.count=0;mesh.customDepthMaterial=wireAnimation(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),part,true);this.group.add(mesh);this.parts.push({mesh,frames,alpha,hit});
     }
   }
   update(actors){

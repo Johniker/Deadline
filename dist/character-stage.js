@@ -1,11 +1,12 @@
 import * as T from './vendor/three.module.js';
-import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.10';
-import {bossForWave} from './bosses.js?v=0.10';
+import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.11';
+import {bossForWave} from './bosses.js?v=0.11';
+import {TRACK} from './track.js?v=0.11';
 
 export class CharacterStage{
   constructor(scene,onProgress){
     this.scene=scene;this.corpses=[];this.rigs=new Map();this.currentBoss=null;this.dyingBoss=null;this.attackTime=0;this.galleryIndex=null;this.drops=new Map();
-    this.ready=loadCharacterAssets(onProgress).then(library=>{this.library=library;this.batches={};for(const name of Object.keys(library.crowds))this.batches[name]=new AnimatedBatch(library.crowds[name],scene,name==='survivor'?40:240);return this;});
+    this.ready=loadCharacterAssets(onProgress).then(library=>{this.library=library;this.batches={};this.farBatches={};for(const name of Object.keys(library.crowds)){const capacity=name==='survivor'?48:TRACK.maxEnemies+36;this.batches[name]=new AnimatedBatch(library.crowds[name],scene,capacity);this.farBatches[name]=new AnimatedBatch(library.crowds[name],scene,capacity,false);}return this;});
   }
   kind(e){return e.kind==='brute'?'zombie-heavy':e.kind==='runner'||e.id%4===0?'zombie-maimed':'zombie';}
   weapon(){return this.prop('rifle',1.8);}
@@ -32,8 +33,9 @@ export class CharacterStage{
       for(const e of enemies){const heavy=e.kind==='brute';buckets[this.kind(e)].push({...e,scale:heavy?1.13:e.kind==='runner'?.88:.94,clip:e.blocked?'Idle':e.kind==='runner'?'Run':'Walk',time:e.phase*.18+t*.15,pitch:-e.hit*.4,hit:e.hit*6});}
       this.corpses=this.corpses.filter(e=>e.age<1.6).slice(-36);for(const e of this.corpses){e.age+=dt;buckets[e.model].push({...e,scale:e.kind==='brute'?1.13:.94,clip:'Idle',time:e.age,pitch:-Math.min(1,e.age/.55)*Math.PI/2,roll:Math.sin(e.id)*.2*Math.min(1,e.age*3),alpha:Math.min(1,(1.6-e.age)*3)});}
     }
-    for(const name of Object.keys(buckets))this.batches[name].update(buckets[name]);
+    for(const name of Object.keys(buckets)){this.batches[name].update(buckets[name].filter(a=>a.z>=-70));this.farBatches[name].update(buckets[name].filter(a=>a.z<-70));}
     for(const r of this.rigs.values())r.group.visible=false;
+    if(!gallery&&!menu)for(const queued of game.bossQueue||[]){const def=bossForWave(queued.wave),rig=this.rig(def);rig.play(def.walk,false,def.stride);rig.update(dt);rig.group.visible=true;rig.group.position.set(queued.x,0,queued.z);rig.group.rotation.set(0,Math.sin(queued.phase*.55)*.035,0);}
     let b=game.boss,variant=bossForWave(game.wave);
     if(gallery){variant=bossForWave(this.galleryIndex+1);b={x:0,z:0,phase:t};}
     else if(menu){variant=bossForWave(8);b={x:0,z:-34,phase:t};}

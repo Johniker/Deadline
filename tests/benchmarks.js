@@ -8,7 +8,7 @@ export function upgradedCamp({wave=7,weapon=3,seed=1,onEvent=()=>{}}={}){
   for(let i=0;i<29;i++)game.grant(game.spawnTarget('squad'));
   for(let i=0;i<3;i++)game.grant(game.spawnTarget('weapon'));
   for(let i=0;i<60;i++)game.grant(game.spawnTarget('speed'));
-  game.selectWeapon(weapon);game.wave=wave;game.enemies=[];game.targets=[];
+  game.selectWeapon(weapon);game.wave=wave;game.enemies=[];game.targets=[];game.bossQueue=[];
   game.nextBossAt=Infinity;game.leftTimer=Infinity;game.rightTimer=Infinity;
   game.spawnTimer=0;game.rushTimer=8;game.targetX=0;
   return game;

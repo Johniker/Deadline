@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.js';
-import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.10';
+import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.11';
+import {TRACK} from './track.js?v=0.11';
 
 const random=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
 function asphaltMaps(){
@@ -16,7 +17,7 @@ function asphaltMaps(){
 }
 
 export function installLighting(scene,renderer,mobile){
-  scene.background=new T.Color(0x263e53);scene.fog=new T.FogExp2(0x314b61,.0105);
+  scene.background=new T.Color(0x263e53);scene.fog=new T.FogExp2(0x314b61,.0055);
   const hemi=new T.HemisphereLight(0xb9dbff,0x263746,1.45);scene.add(hemi);
   const sun=new T.DirectionalLight(0xffd7ab,3.5);sun.position.set(-18,32,14);sun.target.position.set(0,0,-13);sun.castShadow=true;
   sun.shadow.mapSize.set(mobile?1024:2048,mobile?1024:2048);Object.assign(sun.shadow.camera,{left:-27,right:27,top:32,bottom:-29,near:1,far:100});sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.035;sun.shadow.bias=-.00015;sun.shadow.radius=3;scene.add(sun,sun.target);
@@ -55,20 +56,20 @@ function batchWorld(world){
 }
 
 export function buildEnvironment(scene){
-  const world=new T.Group();scene.add(world);const maps=asphaltMaps();
+  const world=new T.Group();scene.add(world);const maps=asphaltMaps(),length=28-TRACK.roadStart,center=(28+TRACK.roadStart)/2;for(const map of Object.values(maps))map.repeat.y=length/5.2;
   const roadMat=mat(0xc3cdd5,{...maps,normalScale:new T.Vector2(.32,.32),roughness:.52,metalness:.16,envMapIntensity:.5});
-  const road=mesh(G.box,roadMat,world,0,-.24,-37,13.4,.48,130);road.castShadow=false;
-  const ground=mesh(G.box,mat(0x233640,{roughness:.95}),world,0,-1.28,-45,330,1.8,300);ground.castShadow=false;
+  const road=mesh(G.box,roadMat,world,0,-.24,center,13.4,.48,length);road.castShadow=false;
+  const ground=mesh(G.box,mat(0x233640,{roughness:.95}),world,0,-1.28,-90,330,1.8,500);ground.castShadow=false;
   const concrete=mat(0x687a80,{roughness:.85}),curb=mat(0x4b6069,{roughness:.8}),paint=mat(0xc8c9b3,{roughness:.66});
-  for(let z=-90;z<20;z+=7)for(const x of [-2.25,2.25]){const mark=mesh(G.box,paint,world,x,.012,z,.095,.016,2.5);mark.castShadow=false;}
+  for(let z=TRACK.roadStart;z<20;z+=7)for(const x of [-2.25,2.25]){const mark=mesh(G.box,paint,world,x,.012,z,.095,.016,2.5);mark.castShadow=false;}
   for(const x of [-6.25,6.25]){
-    mesh(G.box,paint,world,x,.017,-37,.095,.02,130).castShadow=false;
-    mesh(G.round,curb,world,x+Math.sign(x)*.49,.18,-37,.39,.45,130);
-    for(let z=-85;z<20;z+=4.5){mesh(G.round,concrete,world,x+Math.sign(x)*.64,.63,z,.18,1.26,.18);mesh(G.round,unlit(0xc5cba7),world,x+Math.sign(x)*.64,1.03,z,.19,.12,.19);}
-    mesh(G.round,mat(0x6a8188,{metalness:.65,roughness:.35}),world,x+Math.sign(x)*.64,.86,-37,.13,.14,130);
+    mesh(G.box,paint,world,x,.017,center,.095,.02,length).castShadow=false;
+    mesh(G.round,curb,world,x+Math.sign(x)*.49,.18,center,.39,.45,length);
+    for(let z=TRACK.roadStart;z<20;z+=4.5){mesh(G.round,concrete,world,x+Math.sign(x)*.64,.63,z,.18,1.26,.18);mesh(G.round,unlit(0xc5cba7),world,x+Math.sign(x)*.64,1.03,z,.19,.12,.19);}
+    mesh(G.round,mat(0x6a8188,{metalness:.65,roughness:.35}),world,x+Math.sign(x)*.64,.86,center,.13,.14,length);
   }
   // Narrow, static sector paint preserves the familiar three lanes.
-  for(const [x,color] of [[-4.2,0x76cfc6],[4.2,0xe3c28e]])for(const dx of [-1.76,1.76])mesh(G.box,unlit(color,{transparent:true,opacity:.18}),world,x+dx,.023,-28,.028,.012,92).castShadow=false;
+  for(const [x,color] of [[-4.2,0x76cfc6],[4.2,0xe3c28e]])for(const dx of [-1.76,1.76])mesh(G.box,unlit(color,{transparent:true,opacity:.18}),world,x+dx,.023,center,.028,.012,length).castShadow=false;
   const puddleMat=new T.MeshPhysicalMaterial({color:0x364b59,metalness:.48,roughness:.09,clearcoat:1,clearcoatRoughness:.05,transparent:true,opacity:.3,depthWrite:false,envMapIntensity:1.5});
   for(let i=0;i<22;i++){
     const shape=new T.CircleGeometry(1,64),pos=shape.attributes.position;for(let j=1;j<pos.count;j++){const angle=Math.atan2(pos.getY(j),pos.getX(j)),f=.86+Math.sin(angle*3+i)*.08+Math.sin(angle*5+i*2)*.04;pos.setX(j,pos.getX(j)*f);pos.setY(j,pos.getY(j)*f);}shape.computeVertexNormals();
@@ -77,8 +78,8 @@ export function buildEnvironment(scene){
   const buildingMats=[0x3e5363,0x4b5c66,0x344c5d,0x50626d].map(c=>mat(c,{roughness:.82}));
   const glass=mat(0x183444,{roughness:.2,metalness:.5}),frames=mat(0x2a414f,{metalness:.4,roughness:.7}),led=unlit(0xffd2a0,{toneMapped:false});
   const windowPositions=[];
-  for(let i=0;i<42;i++){
-    const side=i%2?1:-1,x=side*(11+(i*7%25)),z=-100+(i*11%120),h=6+(i*13%19),w=3.5+(i%4),depth=4.5+(i%5),m=buildingMats[i%4];
+  for(let i=0;i<70;i++){
+    const side=i%2?1:-1,x=side*(11+(i*7%25)),z=i<42?-100+(i*11%120):-124-(i-42)*4.2,h=6+(i*13%19),w=3.5+(i%4),depth=4.5+(i%5),m=buildingMats[i%4];
     mesh(G.round,m,world,x,h/2-1.6,z,w,h,depth);
     mesh(G.box,frames,world,x,h-1.42,z,w+.14,.3,depth+.14);
     for(let floor=1;floor<h/1.6;floor++)for(let col=0;col<Math.floor(w/1.15);col++){
@@ -92,7 +93,7 @@ export function buildEnvironment(scene){
   const windows=instances(G.box,glass,windowPositions.length,world,1,false),litWindows=instances(G.box,led,windowPositions.length,world,1,false);let wi=0,li=0;
   for(const p of windowPositions){const target=p.lit?litWindows:windows,j=p.lit?li++:wi++;set(target,j,p.x,p.y,p.z,.72,.93,.055);if(p.lit)target.setColorAt(j,new T.Color(p.color===0?0xffd6a1:p.color===1?0xa8d8ec:0xffbb86).multiplyScalar(1.25));}windows.count=wi;litWindows.count=li;
   const metal=mat(0x7b8d95,{metalness:.75,roughness:.3}),bulb=unlit(0xffd2a0,{toneMapped:false});
-  for(const side of [-1,1])for(let i=0;i<7;i++){
+  for(const side of [-1,1])for(let i=0;i<14;i++){
     const z=11-i*18,g=new T.Group();g.position.set(side*7.7,0,z);world.add(g);
     mesh(G.cylinder,metal,g,0,3.7,0,.075,7.4,.075);mesh(G.round,metal,g,-side*.75,7.35,0,1.6,.12,.13);
     mesh(G.round,frames,g,-side*1.43,7.27,0,.75,.19,.42);mesh(G.round,bulb,g,-side*1.43,7.17,0,.62,.045,.32);

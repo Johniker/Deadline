@@ -1,8 +1,8 @@
-import {Game,BALANCE,weaponName,weaponProfile,waveConfig} from './core.js?v=0.10';
-import {GameScene} from './scene.js?v=0.10';
-import {AudioEngine} from './audio.js?v=0.10';
-import {storage,watchVisibility} from './platform.js?v=0.10';
-import {BOSSES} from './bosses.js?v=0.10';
+import {Game,BALANCE,weaponName,weaponProfile,waveConfig} from './core.js?v=0.11';
+import {GameScene} from './scene.js?v=0.11';
+import {AudioEngine} from './audio.js?v=0.11';
+import {storage,watchVisibility} from './platform.js?v=0.11';
+import {BOSSES} from './bosses.js?v=0.11';
 const $=id=>document.getElementById(id);
 const icons={
   sound:'<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
