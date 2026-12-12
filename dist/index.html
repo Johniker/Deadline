@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
   <meta name="theme-color" content="#183655"><meta name="description" content="DEADLANE. Собирай отряд, усиливай оружие и сдерживай орду. Играй мышью или пальцем.">
   <title>DEADLANE — Последний рубеж</title>
-  <link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css?v=0.13">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css?v=0.14">
 </head>
 <body>
   <canvas id="game" aria-label="Игровая трасса. Двигайте мышью или ведите пальцем, чтобы управлять отрядом."></canvas>
@@ -35,11 +35,11 @@
     </section>
     <div id="announcement" class="announcement" aria-live="polite"></div>
     <div id="toast" class="toast" aria-live="polite"></div>
-    <section id="pause-screen" class="modal hidden" aria-labelledby="pause-title"><div class="small-panel"><span class="panel-symbol" id="pause-symbol" aria-hidden="true"></span><h2 id="pause-title">ПЕРЕДЫШКА</h2><p>Орда подождёт.</p><div class="audio-settings"><label for="music-volume">Музыка <output id="music-volume-value" for="music-volume">26%</output></label><input id="music-volume" type="range" min="0" max="100" value="26" aria-label="Громкость музыки"><label for="effects-volume">Эффекты <output id="effects-volume-value" for="effects-volume">72%</output></label><input id="effects-volume" type="range" min="0" max="100" value="72" aria-label="Громкость эффектов"></div><button id="resume" class="primary">ПРОДОЛЖИТЬ</button><button id="restart-pause" class="secondary">ЗАНОВО</button></div></section>
+    <section id="pause-screen" class="modal hidden" aria-labelledby="pause-title"><div class="small-panel"><span class="panel-symbol" id="pause-symbol" aria-hidden="true"></span><h2 id="pause-title">ПЕРЕДЫШКА</h2><p>Орда подождёт.</p><div class="audio-settings"><label for="music-volume">Музыка <output id="music-volume-value" for="music-volume">26%</output></label><input id="music-volume" type="range" min="0" max="100" value="26" aria-label="Громкость музыки"><label for="effects-volume">Эффекты <output id="effects-volume-value" for="effects-volume">72%</output></label><input id="effects-volume" type="range" min="0" max="100" value="72" aria-label="Громкость эффектов"></div><div class="graphics-setting"><label for="graphics-quality">Графика</label><select id="graphics-quality" aria-label="Качество 3D"><option value="sharp">Чёткая</option><option value="balanced">Сбалансированная</option><option value="economy">Экономная</option></select></div><button id="resume" class="primary">ПРОДОЛЖИТЬ</button><button id="restart-pause" class="secondary">ЗАНОВО</button></div></section>
     <section id="result" class="modal hidden" aria-labelledby="result-title"><div class="result-panel"><span class="panel-symbol" id="result-symbol" aria-hidden="true"></span><div class="eyebrow">ЕЩЁ ОДНА ПОПЫТКА?</div><h2 id="result-title">ОТРЯД ПОТЕРЯН</h2><p id="result-desc"></p><div class="result-stats"><div><strong id="result-wave">1</strong><small>ВОЛНА</small></div><div><strong id="result-time">0:00</strong><small>ВРЕМЯ</small></div><div><strong id="result-score">0</strong><small>ОЧКИ</small></div></div><div id="record" class="record"></div><button id="replay" class="primary">ЕЩЁ РАЗ!</button><button id="back-menu" class="text-button">В МЕНЮ</button></div></section>
     <div id="error" class="modal hidden"><div class="small-panel"><h2>НЕ УДАЛОСЬ ЗАПУСТИТЬ 3D</h2><p>Открой игру в Chrome с включённым аппаратным ускорением.</p><button class="primary" onclick="location.reload()">ПОВТОРИТЬ</button></div></div>
   </main>
   <footer id="footer"><a class="credits-link" href="./credits.html">Авторы материалов</a></footer>
-  <script type="module" src="./main.js?v=0.13"></script>
+  <script type="module" src="./main.js?v=0.14"></script>
 </body>
 </html>

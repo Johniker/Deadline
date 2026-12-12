@@ -3,7 +3,8 @@ import {formation,weaponProfile} from './core.js?v=0.12';
 import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.12';
 import {CharacterStage} from './character-stage.js?v=0.12';
 import {installLighting,buildEnvironment} from './environment.js?v=0.12';
-import {PostFX} from './postfx.js?v=0.12';
+import {PostFX} from './postfx.js?v=0.14';
+import {renderProfile,GRAPHICS_QUALITIES} from './render-quality.js?v=0.14';
 import {TRACK} from './track.js?v=0.12';
 
 const sharedGeometry=new Set(Object.values(G));
@@ -15,18 +16,18 @@ function labelSprite(){
 }
 
 export class GameScene{
-  constructor(canvas,onProgress=()=>{}){
-    this.canvas=canvas;this.lowPower=window.innerWidth<700||(navigator.deviceMemory&&navigator.deviceMemory<=4);
+  constructor(canvas,onProgress=()=>{},options={}){
+    this.canvas=canvas;this.options=options;this.quality=GRAPHICS_QUALITIES.includes(options.quality)?options.quality:'sharp';this.coarsePointer=window.matchMedia('(pointer:coarse)').matches;this.limitedShadows=this.coarsePointer||window.innerWidth<800||(navigator.deviceMemory&&navigator.deviceMemory<=4);
     this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,this.lowPower?1.25:1.75));this.renderer.outputColorSpace=T.SRGBColorSpace;
+    this.renderer.outputColorSpace=T.SRGBColorSpace;
     this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.info.autoReset=false;
     this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(48,1,.1,650);
     this.cameraX=0;this.ambientTime=0;this.shake=0;this.recoil=0;this.previousPlayerX=0;this.movement=0;
     this.targetModels=new Map();this.hazardModels=new Map();this.particles=[];this.blastRings=[];
     this.farTargetPools=new Map();this.targetMatrix=new T.Matrix4();
-    this.lighting=installLighting(this.scene,this.renderer,this.lowPower);
+    this.lighting=installLighting(this.scene,this.renderer,this.limitedShadows);
     const world=buildEnvironment(this.scene);this.world=world.world;this.dust=world.motes;this.dustData=world.moteData;
-    this.characters=new CharacterStage(this.scene,onProgress);this.ready=this.characters.ready;
+    this.characters=new CharacterStage(this.scene,onProgress);this.ready=this.characters.ready.then(()=>{this.applyTextureFiltering();return this.characters;});
     this.projectiles={};const colors={rifle:0xf9e6ba,machine:0xffcb70,plasma:0x72efff,rocket:0xff925c};
     for(const kind of Object.keys(colors)){
       const geo=kind==='plasma'?G.sphere:kind==='rocket'?G.cone:G.box;
@@ -37,13 +38,18 @@ export class GameScene{
     this.particleMesh=instances(G.box,unlit(0xffffff,{toneMapped:false}),850,this.scene,1,false);
     this.ringGeometry=new T.RingGeometry(.8,1,48);this.smokeTexture=radialTexture();
     this.preview=Array.from({length:51},(_,i)=>({id:i+1,x:(i%3-1)*.92,z:-8-Math.floor(i/3)*1.62,phase:i,kind:i%19===0?'brute':i%13===0?'runner':'normal',hit:0}));
-    this.post=new PostFX(this.renderer,this.lowPower);this.resize();window.addEventListener('resize',()=>this.resize());
+    this.post=new PostFX(this.renderer);this.resize();window.addEventListener('resize',()=>this.resize());
     this.frameStats={cpuMs:0,triangles:0,calls:0};
   }
   resize(){
     const w=window.innerWidth,h=window.innerHeight;this.width=w;this.height=h;this.mobile=w<800;
-    this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.fov=this.mobile?54:48;this.camera.updateProjectionMatrix();
-    this.post.resize(w,h,this.renderer.getPixelRatio());
+    this.renderSettings=renderProfile({width:w,height:h,devicePixelRatio:this.options.pixelRatioOverride??window.devicePixelRatio,coarsePointer:this.coarsePointer,quality:this.quality,maxTextureSize:this.renderer.capabilities.maxTextureSize});this.renderer.setDrawingBufferSize(w,h,this.renderSettings.pixelRatio);this.camera.aspect=w/h;this.camera.fov=this.mobile?54:48;this.camera.updateProjectionMatrix();
+    this.post.direct=this.renderSettings.direct;this.post.resize(w,h,this.renderSettings.pixelRatio);
+  }
+  setQuality(quality){this.quality=GRAPHICS_QUALITIES.includes(quality)?quality:'sharp';this.resize();this.applyTextureFiltering();}
+  applyTextureFiltering(){
+    const level=Math.max(1,Math.min(this.renderSettings.anisotropy,this.renderer.capabilities.getMaxAnisotropy())),seen=new Set(),roots=[this.scene,...Object.values(this.characters?.library?.assets||{}).map(asset=>asset.scene)];
+    for(const root of roots)root.traverse(mesh=>{if(!mesh.material)return;for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])for(const key of ['map','normalMap','roughnessMap','metalnessMap','aoMap','emissiveMap']){const texture=material[key];if(!texture||seen.has(texture))continue;seen.add(texture);if(texture.anisotropy!==level){texture.anisotropy=level;texture.needsUpdate=true;}}});
   }
   createTarget(target,weaponLevel){
     const g=new T.Group(),color=target.kind==='squad'?0x71e5db:target.kind==='speed'?0xd5fa58:0xffc58a;
