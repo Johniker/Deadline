@@ -1,0 +1,123 @@
+import * as T from './vendor/three.module.js';
+import {GLTFLoader} from './vendor/addons/GLTFLoader.js';
+import {clone as cloneSkeleton} from './vendor/addons/SkeletonUtils.js';
+import {BOSSES} from './bosses.js?v=0.9';
+
+const root=new URL('./assets/models/',import.meta.url);
+function smoothGroups(geometry){
+  const p=geometry.attributes.position,groups=new Map();
+  for(let i=0;i<p.count;i++){const key=[p.getX(i),p.getY(i),p.getZ(i)].map(n=>Math.round(n*100000)).join(',');if(!groups.has(key))groups.set(key,[]);groups.get(key).push(i);}
+  return[...groups.values()];
+}
+function smoothNormals(geometry,groups){
+  geometry.computeVertexNormals();const n=geometry.attributes.normal;
+  for(const group of groups){let x=0,y=0,z=0;for(const i of group){x+=n.getX(i);y+=n.getY(i);z+=n.getZ(i);}const length=Math.hypot(x,y,z)||1;for(const i of group)n.setXYZ(i,x/length,y/length,z/length);}
+}
+function polish(asset){
+  asset.scene.traverse(m=>{if(!m.isMesh)return;m.geometry=m.geometry.clone();smoothNormals(m.geometry,smoothGroups(m.geometry));m.castShadow=true;m.receiveShadow=true;m.frustumCulled=false;
+    const list=Array.isArray(m.material)?m.material:[m.material];for(const material of list){material.flatShading=false;material.roughness=.78;material.metalness=.035;if(material.map){material.map.anisotropy=4;material.map.minFilter=T.LinearMipmapLinearFilter;material.map.magFilter=T.LinearFilter;}material.needsUpdate=true;}
+  });return asset;
+}
+function prepareSoldier(survivor,rifle){
+  survivor.soldier=true;let source;rifle.scene.traverse(m=>{if(m.isMesh&&!source)source=m;});if(!source)return;
+  const g=source.geometry.clone();g.computeBoundingBox();const box=g.boundingBox,size=box.getSize(new T.Vector3()),longest=size.x>size.y&&size.x>size.z?new T.Vector3(1,0,0):size.y>size.z?new T.Vector3(0,1,0):new T.Vector3(0,0,1),scale=.87/Math.max(size.x,size.y,size.z);
+  g.translate(...box.getCenter(new T.Vector3()).negate().toArray());g.applyQuaternion(new T.Quaternion().setFromUnitVectors(longest,new T.Vector3(0,0,1)));g.scale(scale,scale,scale);const gun=new T.Mesh(g,source.material);gun.name='Held_Rifle';survivor.scene.add(gun);
+  for(const clip of survivor.animations)clip.name={Idle:'Idle_Gun',Walk:'Walk_Gun',Run:'Run_Gun'}[clip.name]||clip.name;
+  poseSoldier(survivor.scene);
+}
+function poseSoldier(scene){
+  scene.updateMatrixWorld(true);const chest=scene.getObjectByName('Chest'),origin=chest.getWorldPosition(new T.Vector3()),q=new T.Quaternion();
+  for(const side of ['L','R']){const arm=scene.getObjectByName('UpperArm_'+side),fore=scene.getObjectByName('LowerArm_'+side),hand=scene.getObjectByName('Hand_'+side),sign=side==='L'?1:-1;
+    const elbow=origin.clone().add(new T.Vector3(sign*.29,-.18,.16)),grip=origin.clone().add(new T.Vector3(side==='L'?.06:-.11,-.04,side==='L'?.64:.37));
+    for(const [bone,child,target]of [[arm,fore,elbow],[fore,hand,grip]]){const start=bone.getWorldPosition(new T.Vector3()),direction=target.clone().sub(start).normalize().applyQuaternion(bone.parent.getWorldQuaternion(q).invert());bone.quaternion.setFromUnitVectors(child.position.clone().normalize(),direction);bone.updateMatrixWorld(true);}
+  }
+  const gun=scene.getObjectByName('Held_Rifle');if(gun){gun.position.copy(origin).add(new T.Vector3(-.06,-.035,.52));gun.rotation.set(0,0,0);}scene.updateMatrixWorld(true);
+}
+export async function loadCharacterAssets(onProgress=()=>{}){
+  const files=['survivor','rifle',...BOSSES.map(b=>b.model)],loader=new GLTFLoader(),assets={};let done=0;
+  await Promise.all(files.map(async name=>{assets[name]=polish(await loader.loadAsync(new URL(name+'.glb',root).href));onProgress(++done/files.length*.6);}));
+  prepareSoldier(assets.survivor,assets.rifle);
+  for(const name of BOSSES.map(b=>b.model))for(const clip of assets[name].animations)clip.name={'Zombie Idle':'Idle','Zombie Shamble':'Walk','Zombie Reach':'Run','Zombie Drag':'Drag','Zombie Attack':'Attack'}[clip.name]||clip.name;
+  assets.zombie=assets.overalls;assets['zombie-maimed']=assets.runner;assets['zombie-heavy']=assets.bloater;
+  const crowds={};for(const [i,name] of ['survivor','zombie','zombie-maimed','zombie-heavy'].entries()){
+    crowds[name]=bakeAnimation(assets[name],name==='survivor'?['Idle_Gun','Run_Gun','Walk_Gun']:['Idle','Run','Walk','Attack']);onProgress(.6+(i+1)*.1);
+    // Let the loading label paint between animation bakes.
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+  }
+  return{assets,crowds};
+}
+function normalizeMatrix(scene,height){
+  scene.updateMatrixWorld(true);const box=new T.Box3();scene.traverse(m=>{if(m.isSkinnedMesh){m.computeBoundingBox();box.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld));}});if(box.isEmpty())box.setFromObject(scene);
+  const center=box.getCenter(new T.Vector3()),scale=height/(box.max.y-box.min.y);
+  return new T.Matrix4().makeScale(scale,scale,scale).multiply(new T.Matrix4().makeTranslation(-center.x,-box.min.y,-center.z));
+}
+export function bakeAnimation(asset,names){
+  const scene=cloneSkeleton(asset.scene),normalizer=normalizeMatrix(scene,1.9),mixer=new T.AnimationMixer(scene),parts=[];
+  scene.traverse(m=>{if(m.isMesh){const geometry=m.geometry.clone(),working=geometry.clone();parts.push({source:m,geometry,working,groups:smoothGroups(geometry),count:geometry.attributes.position.count,material:m.material});}});
+  const clips={},samples=[];
+  for(const name of names){const clip=asset.animations.find(a=>a.name===name);if(!clip)continue;const count=Math.min(40,Math.max(12,Math.ceil(clip.duration*24)));clips[name]={start:samples.length,count,duration:clip.duration};for(let i=0;i<count;i++)samples.push({clip,t:clip.duration*i/(count-1)});}
+  for(const part of parts){const rows=Math.ceil(part.count/1024);part.width=1024;part.stride=rows*1024;part.height=rows*samples.length;part.positions=new Float32Array(part.width*part.height*4);part.normals=new Float32Array(part.positions.length);}
+  let current=null;const vertex=new T.Vector3();
+  samples.forEach(({clip,t},frame)=>{
+    if(current!==clip){mixer.stopAllAction();mixer.clipAction(clip).reset().play();current=clip;}mixer.setTime(t);if(asset.soldier)poseSoldier(scene);scene.updateMatrixWorld(true);scene.traverse(m=>{if(m.isSkinnedMesh)m.skeleton.update();});
+    for(const part of parts){const p=part.working.attributes.position;
+      for(let i=0;i<part.count;i++){part.source.getVertexPosition(i,vertex);vertex.applyMatrix4(part.source.matrixWorld).applyMatrix4(normalizer);p.setXYZ(i,vertex.x,vertex.y,vertex.z);const n=(frame*part.stride+i)*4;part.positions[n]=vertex.x;part.positions[n+1]=vertex.y;part.positions[n+2]=vertex.z;part.positions[n+3]=1;}
+      smoothNormals(part.working,part.groups);const normals=part.working.attributes.normal;
+      for(let i=0;i<part.count;i++){const n=(frame*part.stride+i)*4;part.normals[n]=normals.getX(i);part.normals[n+1]=normals.getY(i);part.normals[n+2]=normals.getZ(i);part.normals[n+3]=1;}
+    }
+  });
+  mixer.stopAllAction();mixer.uncacheRoot(scene);
+  for(const part of parts){
+    part.positionTexture=new T.DataTexture(part.positions,part.width,part.height,T.RGBAFormat,T.FloatType);part.normalTexture=new T.DataTexture(part.normals,part.width,part.height,T.RGBAFormat,T.FloatType);
+    for(const tex of [part.positionTexture,part.normalTexture]){tex.minFilter=tex.magFilter=T.NearestFilter;tex.needsUpdate=true;}
+    part.geometry.deleteAttribute('skinIndex');part.geometry.deleteAttribute('skinWeight');part.geometry.setAttribute('vatIndex',new T.Float32BufferAttribute(Array.from({length:part.count},(_,i)=>i),1));
+    delete part.positions;delete part.normals;part.working.dispose();delete part.working;delete part.source;delete part.groups;
+  }
+  return{parts,clips};
+}
+
+const vatCode=`
+attribute float vatIndex;attribute vec3 animFrame;attribute float actorAlpha;attribute float actorHit;
+uniform sampler2D posePositions;uniform sampler2D poseNormals;uniform vec2 poseSize;uniform float poseStride;
+varying float vActorAlpha;varying float vActorHit;
+vec3 readPose(sampler2D source,float frame){float index=frame*poseStride+vatIndex;return texture2D(source,(vec2(mod(index,poseSize.x),floor(index/poseSize.x))+.5)/poseSize).xyz;}
+`;
+function wireAnimation(material,part,depth=false){
+  material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{posePositions:{value:part.positionTexture},poseNormals:{value:part.normalTexture},poseSize:{value:new T.Vector2(part.width,part.height)},poseStride:{value:part.stride}});
+    shader.vertexShader=vatCode+shader.vertexShader;
+    shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=normalize(mix(readPose(poseNormals,animFrame.x),readPose(poseNormals,animFrame.y),animFrame.z));\n#ifdef USE_TANGENT\nvec3 objectTangent=vec3(tangent.xyz);\n#endif');
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','vec3 transformed=mix(readPose(posePositions,animFrame.x),readPose(posePositions,animFrame.y),animFrame.z);vActorAlpha=actorAlpha;vActorHit=actorHit;');
+    shader.fragmentShader='varying float vActorAlpha;varying float vActorHit;\n'+shader.fragmentShader;
+    shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(vActorAlpha<fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453))discard;');
+    if(!depth)shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.35,.15,.07)*vActorHit;');
+  };
+  material.customProgramCacheKey=()=>`animated-v1-${depth?'depth':'surface'}`;return material;
+}
+const dummy=new T.Object3D();
+export class AnimatedBatch{
+  constructor(asset,parent,capacity=270){
+    this.asset=asset;this.capacity=capacity;this.group=new T.Group();parent.add(this.group);this.parts=[];
+    for(const part of asset.parts){
+      const geometry=part.geometry.clone(),frames=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3),alpha=new T.InstancedBufferAttribute(new Float32Array(capacity),1),hit=new T.InstancedBufferAttribute(new Float32Array(capacity),1);
+      geometry.setAttribute('animFrame',frames);geometry.setAttribute('actorAlpha',alpha);geometry.setAttribute('actorHit',hit);
+      const material=wireAnimation(part.material.clone(),part),mesh=new T.InstancedMesh(geometry,material,capacity);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.count=0;mesh.customDepthMaterial=wireAnimation(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),part,true);this.group.add(mesh);this.parts.push({mesh,frames,alpha,hit});
+    }
+  }
+  update(actors){
+    const n=Math.min(actors.length,this.capacity);
+    for(const part of this.parts){part.mesh.count=n;
+      for(let i=0;i<n;i++){const a=actors[i],clip=this.asset.clips[a.clip]||Object.values(this.asset.clips)[0],phase=a.once?Math.min(.99999,Math.max(0,a.time/clip.duration)):((a.time/clip.duration)%1+1)%1,frame=phase*(clip.count-1),lo=Math.floor(frame),hi=Math.min(clip.count-1,lo+1);
+        part.frames.setXYZ(i,clip.start+lo,clip.start+hi,frame-lo);part.alpha.setX(i,a.alpha??1);part.hit.setX(i,a.hit||0);
+        dummy.position.set(a.x,a.y||0,a.z);dummy.rotation.set(a.pitch||0,a.rotation||0,a.roll||0);dummy.scale.setScalar(a.scale||1);dummy.updateMatrix();part.mesh.setMatrixAt(i,dummy.matrix);
+      }
+      part.frames.needsUpdate=part.alpha.needsUpdate=part.hit.needsUpdate=part.mesh.instanceMatrix.needsUpdate=true;
+    }
+  }
+}
+
+export function createRig(asset,parent,height){
+  const model=cloneSkeleton(asset.scene),normalizer=normalizeMatrix(model,height),group=new T.Group(),pivot=new T.Group();pivot.matrix.copy(normalizer);pivot.matrixAutoUpdate=false;pivot.add(model);group.add(pivot);parent.add(group);
+  const mixer=new T.AnimationMixer(model),actions=new Map(asset.animations.map(clip=>[clip.name,mixer.clipAction(clip)]));let current=null;
+  return{group,model,mixer,actions,play(name,once=false,speed=1){const next=actions.get(name)||actions.get('Idle')||actions.values().next().value;if(!next)return;if(current!==next){next.reset().setEffectiveTimeScale(speed).setEffectiveWeight(1).play();next.setLoop(once?T.LoopOnce:T.LoopRepeat,once?1:Infinity);next.clampWhenFinished=once;if(current)current.crossFadeTo(next,.16,false);current=next;}else next.setEffectiveTimeScale(speed);},update(dt){mixer.update(dt);if(asset.soldier)poseSoldier(model);}};
+}

@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
   <meta name="theme-color" content="#101a20"><meta name="description" content="DEADLANE. Бесконечный поток монстров по центру, усиления за урон по бокам и периодические боссы. Играй мышью или пальцем.">
   <title>DEADLANE — Последний рубеж</title>
-  <link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css?v=0.8">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css?v=0.9">
 </head>
 <body>
   <canvas id="game" aria-label="Игровая трасса. Двигайте мышью или ведите пальцем, чтобы управлять отрядом."></canvas>
@@ -20,8 +20,14 @@
       <h1>ДЕРЖИ<br><em>РУБЕЖ.</em></h1>
       <p class="intro">По центру — орда. По бокам — усиления за урон.<br class="desktop-br"> Чередуй три сектора и держись как можно дольше.</p>
       <button id="start" class="primary"><span class="play-icon" aria-hidden="true"></span> НАЧАТЬ ОПЕРАЦИЮ <kbd>ENTER</kbd></button>
+      <button id="bestiary" class="secondary bestiary-link">БЕСТИАРИЙ · 8 БОССОВ</button>
       <div class="menu-controls"><span id="control-icon"></span><span>Двигай мышью или веди пальцем.<br><b>Отряд стреляет сам.</b></span></div>
       <div class="menu-meta"><span>БЕСКОНЕЧНЫЙ БОЙ</span><i></i><span>ТРИ СЕКТОРА</span><i></i><span>3D</span></div>
+    </section>
+    <section id="bestiary-screen" class="bestiary-screen hidden" aria-label="Бестиарий">
+      <div class="eyebrow" id="bestiary-wave">ВОЛНА 01 / 08</div><h2 id="bestiary-name">МЯСНИК</h2><p id="bestiary-desc"></p>
+      <div class="bestiary-actions"><button id="boss-prev" class="secondary">ПРЕДЫДУЩИЙ</button><button id="boss-next" class="secondary">СЛЕДУЮЩИЙ</button><button id="boss-voice" class="secondary">СЛУШАТЬ РЁВ</button></div>
+      <button id="bestiary-back" class="secondary">НА ГЛАВНЫЙ ЭКРАН</button>
     </section>
     <div class="scene-tag" id="scene-tag"><span class="tag-cross">+</span><span>СЕКТОР 07<small>КОНТАКТ С ПРОТИВНИКОМ</small></span><span class="tag-line"></span></div>
     <section id="hud" class="hidden" aria-label="Состояние боя">
@@ -38,6 +44,6 @@
     <section id="result" class="modal hidden" aria-labelledby="result-title"><div class="result-panel"><div id="result-eyebrow" class="eyebrow">ОПЕРАЦИЯ ЗАВЕРШЕНА</div><h2 id="result-title">Рубеж удержан.</h2><p id="result-desc">Шоссе зачищено. Отряд возвращается домой.</p><div class="result-stats"><div><strong id="result-kills">0</strong><small>УНИЧТОЖЕНО</small></div><div><strong id="result-time">0:00</strong><small>ВРЕМЯ В БОЮ</small></div><div><strong id="result-score">0</strong><small>ОЧКИ</small></div></div><div id="record" class="record"></div><button id="replay" class="primary">ЕЩЁ ОПЕРАЦИЮ</button><button id="back-menu" class="secondary">НА ГЛАВНЫЙ ЭКРАН</button></div></section>
     <div id="error" class="modal hidden"><div class="small-panel"><h2>Не удалось запустить 3D.</h2><p>Попробуй открыть игру в актуальном Chrome с включенным аппаратным ускорением.</p><button class="primary" onclick="location.reload()">ПОВТОРИТЬ</button></div></div>
   </main>
-  <footer id="footer"><span>БРАУЗЕРНЫЙ ПРОТОТИП <b>v0.8</b></span><span>ВЫЖИВЕТ ТОТ, КТО ДВИГАЕТСЯ.</span></footer>
-  <script type="module" src="./main.js?v=0.8"></script>
+  <footer id="footer"><span>БРАУЗЕРНЫЙ ПРОТОТИП <b>v0.9</b></span><a class="credits-link" href="./credits.html">АВТОРЫ МАТЕРИАЛОВ</a></footer>
+  <script type="module" src="./main.js?v=0.9"></script>
 </body></html>

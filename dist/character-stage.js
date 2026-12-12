@@ -1,0 +1,48 @@
+import * as T from './vendor/three.module.js';
+import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.9';
+import {bossForWave} from './bosses.js?v=0.9';
+
+export class CharacterStage{
+  constructor(scene,onProgress){
+    this.scene=scene;this.corpses=[];this.rigs=new Map();this.currentBoss=null;this.dyingBoss=null;this.attackTime=0;this.galleryIndex=null;this.drops=new Map();
+    this.ready=loadCharacterAssets(onProgress).then(library=>{this.library=library;this.batches={};for(const name of Object.keys(library.crowds))this.batches[name]=new AnimatedBatch(library.crowds[name],scene,name==='survivor'?30:240);return this;});
+  }
+  kind(e){return e.kind==='brute'?'zombie-heavy':e.kind==='runner'||e.id%4===0?'zombie-maimed':'zombie';}
+  weapon(){
+    if(!this.library)return null;const root=this.library.assets.rifle.scene.clone(true);root.updateMatrixWorld(true);const box=new T.Box3().setFromObject(root),size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3()),scale=1.8/Math.max(size.x,size.y,size.z),g=new T.Group();
+    root.position.copy(center.negate().multiplyScalar(scale));root.scale.setScalar(scale);g.add(root);
+    root.traverse(m=>{if(m.isMesh){m.geometry=m.geometry.clone();m.material=m.material.clone();m.material.userData.assetMaterial=true;m.castShadow=true;}});return g;
+  }
+  rig(variant){
+    if(!this.library)return null;if(!this.rigs.has(variant.id)){const r=createRig(this.library.assets[variant.model],this.scene,variant.height);r.group.visible=false;this.rigs.set(variant.id,r);}return this.rigs.get(variant.id);
+  }
+  event(e){
+    if(e.type==='start'){this.corpses=[];this.dyingBoss=null;this.currentBoss=null;this.attackTime=0;for(const d of this.drops.values())d.removeFromParent();this.drops.clear();}
+    if(e.type==='kill'&&e.kind!=='boss')this.corpses.push({...e,model:this.kind(e),age:0});
+    if(e.type==='warning')this.attackTime=this.attackDuration=e.delay||1.3;
+    if(e.type==='kill'&&e.kind==='boss'&&this.currentBoss){const r=this.currentBoss.rig;r.play('Death',true);this.dyingBoss={rig:r,variant:this.currentBoss.variant,x:e.x,z:e.z,age:0};this.currentBoss=null;}
+  }
+  render({game,soldiers,enemies,menu,t,dt,movement,recoil}){
+    if(!this.library)return;
+    const gallery=this.galleryIndex!==null,buckets={'survivor':[],zombie:[],'zombie-maimed':[],'zombie-heavy':[]};
+    if(!gallery){
+      buckets.survivor=soldiers.map((p,i)=>({...p,rotation:Math.PI,scale:.86,clip:movement>.04?'Run_Gun':'Idle_Gun',time:t*(movement>.04?1.1:1)+i*.13,pitch:-recoil*.035}));
+      for(const e of enemies){const heavy=e.kind==='brute';buckets[this.kind(e)].push({...e,scale:heavy?1.13:e.kind==='runner'?.88:.94,clip:e.blocked?'Idle':e.kind==='runner'?'Run':'Walk',time:e.phase*.18+t*.15,pitch:-e.hit*.4,hit:e.hit*6});}
+      this.corpses=this.corpses.filter(e=>e.age<1.6).slice(-36);for(const e of this.corpses){e.age+=dt;buckets[e.model].push({...e,scale:e.kind==='brute'?1.13:.94,clip:'Idle',time:e.age,pitch:-Math.min(1,e.age/.55)*Math.PI/2,roll:Math.sin(e.id)*.2*Math.min(1,e.age*3),alpha:Math.min(1,(1.6-e.age)*3)});}
+    }
+    for(const name of Object.keys(buckets))this.batches[name].update(buckets[name]);
+    for(const r of this.rigs.values())r.group.visible=false;
+    let b=game.boss,variant=bossForWave(game.wave);
+    if(gallery){variant=bossForWave(this.galleryIndex+1);b={x:0,z:0,phase:t};}
+    else if(menu){variant=bossForWave(8);b={x:0,z:-34,phase:t};}
+    this.attackTime=Math.max(0,this.attackTime-dt);
+    if(b){const rig=this.rig(variant);if(!this.currentBoss||this.currentBoss.id!==b.id){this.currentBoss={id:b.id,rig,variant};this.attackTime=0;}
+      const attack=this.attackTime>0&&(!menu||gallery),clip=attack?variant.attack:variant.walk,native=rig.actions.get(clip)?.getClip().duration||1;
+      rig.play(clip,attack&&!variant.flying,attack?native/(this.attackDuration||1.3):variant.stride);rig.update(dt);rig.group.visible=true;rig.group.position.set(b.x,variant.flying?1.1+Math.sin(t*2.7)*.32:0,b.z);rig.group.rotation.set(variant.flying&&attack?-.24:0,gallery?Math.sin(t*.2)*.28:Math.sin(b.phase*.55)*.035,0);
+      if(b.hit)rig.group.position.x+=Math.sin(t*110)*b.hit*.28;
+    }else if(!this.dyingBoss)this.currentBoss=null;
+    if(this.dyingBoss&&!gallery&&!menu){const d=this.dyingBoss;d.age+=dt;d.rig.group.visible=true;d.rig.update(dt);d.rig.group.position.set(d.x,-Math.max(0,d.age-1.4)*3,d.z);d.rig.group.rotation.x=-Math.min(1,d.age/.8)*Math.PI/2;d.rig.group.rotation.z=Math.sin(d.x+1)*Math.min(.2,d.age*.2);if(d.age>2.3){d.rig.group.visible=false;this.dyingBoss=null;}}
+    const drops=gallery?[]:game.weaponDrops||[],ids=new Set(drops.map(d=>d.id));for(const[id,g]of this.drops)if(!ids.has(id)){g.removeFromParent();g.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose();}});this.drops.delete(id);}
+    for(const d of drops){let g=this.drops.get(d.id);if(!g){g=this.weapon();this.scene.add(g);this.drops.set(d.id,g);}const u=Math.min(1,d.age/1.15),fly=Math.max(0,(u-.48)/.52),ease=fly*fly*(3-2*fly);g.position.set(T.MathUtils.lerp(d.x,game.x,ease),1.2+Math.sin(u*Math.PI)*2.8,T.MathUtils.lerp(d.z,6,ease));g.rotation.set(u*Math.PI*.7,u*Math.PI*4,Math.sin(u*Math.PI)*.35);g.scale.setScalar(1-ease*.65);}
+  }
+}
