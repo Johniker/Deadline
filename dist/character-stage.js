@@ -1,15 +1,16 @@
 import * as T from './vendor/three.module.js';
-import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.9';
-import {bossForWave} from './bosses.js?v=0.9';
+import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.10';
+import {bossForWave} from './bosses.js?v=0.10';
 
 export class CharacterStage{
   constructor(scene,onProgress){
     this.scene=scene;this.corpses=[];this.rigs=new Map();this.currentBoss=null;this.dyingBoss=null;this.attackTime=0;this.galleryIndex=null;this.drops=new Map();
-    this.ready=loadCharacterAssets(onProgress).then(library=>{this.library=library;this.batches={};for(const name of Object.keys(library.crowds))this.batches[name]=new AnimatedBatch(library.crowds[name],scene,name==='survivor'?30:240);return this;});
+    this.ready=loadCharacterAssets(onProgress).then(library=>{this.library=library;this.batches={};for(const name of Object.keys(library.crowds))this.batches[name]=new AnimatedBatch(library.crowds[name],scene,name==='survivor'?40:240);return this;});
   }
   kind(e){return e.kind==='brute'?'zombie-heavy':e.kind==='runner'||e.id%4===0?'zombie-maimed':'zombie';}
-  weapon(){
-    if(!this.library)return null;const root=this.library.assets.rifle.scene.clone(true);root.updateMatrixWorld(true);const box=new T.Box3().setFromObject(root),size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3()),scale=1.8/Math.max(size.x,size.y,size.z),g=new T.Group();
+  weapon(){return this.prop('rifle',1.8);}
+  prop(name,maxSize){
+    if(!this.library)return null;const root=this.library.assets[name].scene.clone(true);root.updateMatrixWorld(true);const box=new T.Box3().setFromObject(root),size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3()),scale=maxSize/Math.max(size.x,size.y,size.z),g=new T.Group();
     root.position.copy(center.negate().multiplyScalar(scale));root.scale.setScalar(scale);g.add(root);
     root.traverse(m=>{if(m.isMesh){m.geometry=m.geometry.clone();m.material=m.material.clone();m.material.userData.assetMaterial=true;m.castShadow=true;}});return g;
   }
@@ -22,11 +23,12 @@ export class CharacterStage{
     if(e.type==='warning')this.attackTime=this.attackDuration=e.delay||1.3;
     if(e.type==='kill'&&e.kind==='boss'&&this.currentBoss){const r=this.currentBoss.rig;r.play('Death',true);this.dyingBoss={rig:r,variant:this.currentBoss.variant,x:e.x,z:e.z,age:0};this.currentBoss=null;}
   }
-  render({game,soldiers,enemies,menu,t,dt,movement,recoil}){
+  render({game,soldiers,enemies,recruitTargets=[],menu,t,dt,movement,recoil}){
     if(!this.library)return;
     const gallery=this.galleryIndex!==null,buckets={'survivor':[],zombie:[],'zombie-maimed':[],'zombie-heavy':[]};
     if(!gallery){
       buckets.survivor=soldiers.map((p,i)=>({...p,rotation:Math.PI,scale:.86,clip:movement>.04?'Run_Gun':'Idle_Gun',time:t*(movement>.04?1.1:1)+i*.13,pitch:-recoil*.035}));
+      for(const target of recruitTargets){const phase=Number(target.id)||String(target.id).charCodeAt(1)||0;buckets.survivor.push({x:target.x,y:.46,z:target.z,rotation:.16+Math.sin(t*.5+phase)*.06,scale:.86,clip:'Idle_Gun',time:t+phase*.17,hit:(target.hit||0)*3});}
       for(const e of enemies){const heavy=e.kind==='brute';buckets[this.kind(e)].push({...e,scale:heavy?1.13:e.kind==='runner'?.88:.94,clip:e.blocked?'Idle':e.kind==='runner'?'Run':'Walk',time:e.phase*.18+t*.15,pitch:-e.hit*.4,hit:e.hit*6});}
       this.corpses=this.corpses.filter(e=>e.age<1.6).slice(-36);for(const e of this.corpses){e.age+=dt;buckets[e.model].push({...e,scale:e.kind==='brute'?1.13:.94,clip:'Idle',time:e.age,pitch:-Math.min(1,e.age/.55)*Math.PI/2,roll:Math.sin(e.id)*.2*Math.min(1,e.age*3),alpha:Math.min(1,(1.6-e.age)*3)});}
     }

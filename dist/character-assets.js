@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.js';
 import {GLTFLoader} from './vendor/addons/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/addons/SkeletonUtils.js';
-import {BOSSES} from './bosses.js?v=0.9';
+import {BOSSES} from './bosses.js?v=0.10';
 
 const root=new URL('./assets/models/',import.meta.url);
 function smoothGroups(geometry){
@@ -34,8 +34,9 @@ function poseSoldier(scene){
   const gun=scene.getObjectByName('Held_Rifle');if(gun){gun.position.copy(origin).add(new T.Vector3(-.06,-.035,.52));gun.rotation.set(0,0,0);}scene.updateMatrixWorld(true);
 }
 export async function loadCharacterAssets(onProgress=()=>{}){
-  const files=['survivor','rifle',...BOSSES.map(b=>b.model)],loader=new GLTFLoader(),assets={};let done=0;
+  const files=['survivor','rifle','fire-rate',...BOSSES.map(b=>b.model)],loader=new GLTFLoader(),assets={};let done=0;
   await Promise.all(files.map(async name=>{assets[name]=polish(await loader.loadAsync(new URL(name+'.glb',root).href));onProgress(++done/files.length*.6);}));
+  assets['fire-rate'].scene.traverse(m=>{if(m.isMesh){m.material.metalness=.72;m.material.roughness=.29;m.material.color.setHex(0xc8bc9e);}});
   prepareSoldier(assets.survivor,assets.rifle);
   for(const name of BOSSES.map(b=>b.model))for(const clip of assets[name].animations)clip.name={'Zombie Idle':'Idle','Zombie Shamble':'Walk','Zombie Reach':'Run','Zombie Drag':'Drag','Zombie Attack':'Attack'}[clip.name]||clip.name;
   assets.zombie=assets.overalls;assets['zombie-maimed']=assets.runner;assets['zombie-heavy']=assets.bloater;

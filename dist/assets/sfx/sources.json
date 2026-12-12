@@ -1,0 +1,172 @@
+[
+  {
+    "file": "boss-1.wav",
+    "original": "Beast Growl 2.wav",
+    "author": "pauliuw",
+    "mode": "roar",
+    "duration": 2.284,
+    "source": "https://opengameart.org/content/monster-or-beast-sounds",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-2.wav",
+    "original": "Beast Growl 4.wav",
+    "author": "pauliuw",
+    "mode": "roar",
+    "duration": 3.1,
+    "source": "https://opengameart.org/content/monster-or-beast-sounds",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-3.wav",
+    "original": "Beast Growl 3.wav",
+    "author": "pauliuw",
+    "mode": "roar",
+    "duration": 2.772,
+    "source": "https://opengameart.org/content/monster-or-beast-sounds",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-4.wav",
+    "original": "Beast Growl 1.wav",
+    "author": "pauliuw",
+    "mode": "roar",
+    "duration": 1.005,
+    "source": "https://opengameart.org/content/monster-or-beast-sounds",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-5.wav",
+    "original": "Demon Growl.wav",
+    "author": "pauliuw",
+    "mode": "roar",
+    "duration": 2.178,
+    "source": "https://opengameart.org/content/monster-or-beast-sounds",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-6.wav",
+    "original": "Demon Growl.wav",
+    "author": "pauliuw",
+    "mode": "roar",
+    "duration": 3.1,
+    "source": "https://opengameart.org/content/monster-or-beast-sounds",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-7.wav",
+    "original": "Beast Growl 5.wav",
+    "author": "pauliuw",
+    "mode": "roar",
+    "duration": 2.717,
+    "source": "https://opengameart.org/content/monster-or-beast-sounds",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-8.wav",
+    "original": "Beast Growl.wav",
+    "author": "pauliuw",
+    "mode": "roar",
+    "duration": 0.79,
+    "source": "https://opengameart.org/content/monster-or-beast-sounds",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-attack-1.wav",
+    "original": "Monster-1.wav",
+    "author": "Ogrebane",
+    "mode": "attack",
+    "duration": 0.712,
+    "source": "https://opengameart.org/content/monster-sound-pack-volume-1",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-attack-2.wav",
+    "original": "Monster-2.wav",
+    "author": "Ogrebane",
+    "mode": "attack",
+    "duration": 0.863,
+    "source": "https://opengameart.org/content/monster-sound-pack-volume-1",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-attack-3.wav",
+    "original": "Monster-3.wav",
+    "author": "Ogrebane",
+    "mode": "attack",
+    "duration": 0.652,
+    "source": "https://opengameart.org/content/monster-sound-pack-volume-1",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-attack-4.wav",
+    "original": "monster-14.wav",
+    "author": "Ogrebane",
+    "mode": "attack",
+    "duration": 0.6,
+    "source": "https://opengameart.org/content/monster-sound-pack-volume-1",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-attack-5.wav",
+    "original": "monster-15.wav",
+    "author": "Ogrebane",
+    "mode": "attack",
+    "duration": 0.537,
+    "source": "https://opengameart.org/content/monster-sound-pack-volume-1",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-attack-6.wav",
+    "original": "monster-11.wav",
+    "author": "Ogrebane",
+    "mode": "attack",
+    "duration": 0.562,
+    "source": "https://opengameart.org/content/monster-sound-pack-volume-1",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-attack-7.wav",
+    "original": "Monster-6.wav",
+    "author": "Ogrebane",
+    "mode": "attack",
+    "duration": 0.479,
+    "source": "https://opengameart.org/content/monster-sound-pack-volume-1",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-attack-8.wav",
+    "original": "monster-16.wav",
+    "author": "Ogrebane",
+    "mode": "attack",
+    "duration": 0.479,
+    "source": "https://opengameart.org/content/monster-sound-pack-volume-1",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  },
+  {
+    "file": "boss-death.wav",
+    "original": "Dieing Beast.wav",
+    "author": "pauliuw",
+    "mode": "death",
+    "duration": 1.411,
+    "source": "https://opengameart.org/content/monster-or-beast-sounds",
+    "license": "CC0 1.0",
+    "changes": "Silence trim, high/low-pass, mono 22050 Hz, gain normalization and edge fades. Original pitch retained."
+  }
+]

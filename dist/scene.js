@@ -1,9 +1,9 @@
 import * as T from './vendor/three.module.js';
-import {formation,weaponProfile} from './core.js?v=0.9';
-import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.9';
-import {CharacterStage} from './character-stage.js?v=0.9';
-import {installLighting,buildEnvironment} from './environment.js?v=0.9';
-import {PostFX} from './postfx.js?v=0.9';
+import {formation,weaponProfile} from './core.js?v=0.10';
+import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.10';
+import {CharacterStage} from './character-stage.js?v=0.10';
+import {installLighting,buildEnvironment} from './environment.js?v=0.10';
+import {PostFX} from './postfx.js?v=0.10';
 
 const sharedGeometry=new Set(Object.values(G));
 function labelSprite(){
@@ -54,14 +54,15 @@ export class GameScene{
       mesh(G.cylinder,metal,g,0,.74,0,.19,.68,.19);
       const gun=this.characters.weapon();if(gun){gun.position.set(0,1.28,0);gun.rotation.y=.3;g.add(gun);g.userData.gun=gun;}
     }else if(target.kind==='squad'){
-      mesh(G.round,glow,g,0,1.04,0,.48,.65,.31);mesh(G.sphere,glow,g,0,1.61,0,.25,.28,.24);
-      for(const side of [-1,1]){mesh(G.limb,metal,g,side*.15,.58,0,.12,.17,.12);mesh(G.limb,glow,g,side*.32,1.05,0,.09,.22,.1);mesh(G.round,edge,g,side*.15,.33,.06,.22,.16,.29);}
+      // The recruit uses the same animated soldier batch as the active squad.
+      for(const x of [-.85,.85])mesh(G.round,glow,g,x,.53,0,.08,.07,1.1);
     }else{
-      const rotor=new T.Group();rotor.position.y=1.16;g.add(rotor);mesh(G.sphere,glow,rotor,0,0,0,.3,.3,.3);
-      const ring=mesh(new T.TorusGeometry(.58,.065,10,36),edge,rotor);ring.rotation.x=.45;mesh(new T.TorusGeometry(.44,.035,8,32),glow,rotor).rotation.y=Math.PI/2;g.userData.rotor=rotor;
+      const ammo=this.characters.prop('fire-rate',1.45);if(ammo){ammo.position.set(0,1.25,0);ammo.rotation.y=.35;g.add(ammo);g.userData.ammo=ammo;}
+      mesh(G.round,dark,g,0,.65,0,1.7,.45,.9);mesh(G.round,edge,g,0,.88,0,1.55,.09,.83);
+      g.userData.chargeLights=[];for(let i=0;i<3;i++){const light=mesh(G.round,glow.clone(),g,(i-1)*.39,.68,.48,.26,.12,.035);g.userData.chargeLights.push(light);}
     }
     const hologram=mesh(new T.CircleGeometry(1,48),unlit(color,{transparent:true,opacity:.1,blending:T.AdditiveBlending,depthWrite:false}),g,0,.45,0,1.03,1.03,1);hologram.rotation.x=-Math.PI/2;hologram.castShadow=false;
-    const sp=labelSprite();sp.position.set(0,2.67,0);g.add(sp);g.userData.label=sp;g.userData.lastKey='';g.userData.glow=glow;this.scene.add(g);return g;
+    const sp=labelSprite();sp.position.set(0,target.kind==='squad'?3.02:2.67,0);g.add(sp);g.userData.label=sp;g.userData.lastKey='';g.userData.glow=glow;this.scene.add(g);return g;
   }
   updateTargetLabel(model,target,weaponLevel){
     const key=Math.ceil(target.hp)+':'+weaponLevel;if(key===model.userData.lastKey)return;model.userData.lastKey=key;
@@ -123,15 +124,14 @@ export class GameScene{
     this.movement=Math.min(1,Math.max(Math.abs(game.x-this.previousPlayerX)*5,this.movement-dt*3));this.previousPlayerX=game.x;
     const soldiers=formation(menu?1:Math.min(30,game.squad)).map(p=>({x:(menu?0:game.x)+p.x,z:7+p.z,phase:t*13,moving:active&&this.movement>.03}));
     const enemies=menu?this.preview.map(e=>({...e,z:e.z+Math.sin(t*.45+e.phase)*.4,phase:e.phase+t*4})):game.enemies;
-    this.characters.render({game,soldiers,enemies:enemies.slice(0,210),menu,t:menu?t:game.time,dt:active||menu?dt:0,movement:this.movement,recoil:this.recoil});
+    const targetList=gallery||!this.characters.library?[]:menu?[{id:'p1',kind:'squad',x:-4.2,z:-3,hp:22,maxHp:22},{id:'p2',kind:'squad',x:-4.2,z:-14,hp:22,maxHp:22},{id:'p3',kind:'speed',x:4.2,z:-3,hp:34,maxHp:34},{id:'p4',kind:'weapon',x:4.2,z:-20,hp:300,maxHp:300}]:game.targets;
+    this.characters.render({game,soldiers,enemies:enemies.slice(0,210),recruitTargets:targetList.filter(o=>o.kind==='squad'),menu,t:menu?t:game.time,dt:active||menu?dt:0,movement:this.movement,recoil:this.recoil});
     this.muzzle.count=active&&!gallery&&this.recoil>.35?soldiers.length:0;
     for(let i=0;i<this.muzzle.count;i++){const p=soldiers[i],s=.06+this.recoil*.09;set(this.muzzle,i,p.x+.075,1.05,p.z-.98,s,s,s*2.7);}this.muzzle.instanceMatrix.needsUpdate=true;
     this.flash.position.set(game.x,2.2,5.6);this.flash.intensity=active?this.recoil*24:0;
     this.renderProjectiles(menu?[]:game.bullets,dt);
-    const targetList=!this.characters.library?[]:menu?[{id:'p1',kind:'squad',x:-4.2,z:-3,hp:22,maxHp:22},{id:'p2',kind:'squad',x:-4.2,z:-14,hp:22,maxHp:22},{id:'p3',kind:'speed',x:4.2,z:-3,hp:34,maxHp:34},{id:'p4',kind:'weapon',x:4.2,z:-20,hp:300,maxHp:300}]:game.targets;
-    if(gallery)targetList.length=0;
     const ids=new Set(targetList.map(o=>o.id));for(const[id,m]of this.targetModels)if(!ids.has(id)){this.disposeModel(m);this.targetModels.delete(id);}
-    for(const o of targetList){let m=this.targetModels.get(o.id);if(!m){m=this.createTarget(o,game.weaponLevel);this.targetModels.set(o.id,m);}m.position.set(o.x,0,o.z);m.userData.glow.emissiveIntensity=o.hit>0?2:.65;if(m.userData.rotor)m.userData.rotor.rotation.y=t*1.3;if(m.userData.gun){m.userData.gun.rotation.y=.3+Math.sin(t*1.1)*.18;m.userData.gun.position.y=1.28+Math.sin(t*2)*.08;}this.updateTargetLabel(m,o,game.weaponLevel);}
+    for(const o of targetList){let m=this.targetModels.get(o.id);if(!m){m=this.createTarget(o,game.weaponLevel);this.targetModels.set(o.id,m);}m.position.set(o.x,0,o.z);m.userData.glow.emissiveIntensity=o.hit>0?2:.65;if(m.userData.ammo)m.userData.ammo.rotation.y=.35+Math.sin(t*.8)*.16;m.userData.chargeLights?.forEach((lamp,i)=>lamp.material.emissiveIntensity=o.hit>0?2.2:Math.floor(t*4)%3===i?1.4:.15);if(m.userData.gun){m.userData.gun.rotation.y=.3+Math.sin(t*1.1)*.18;m.userData.gun.position.y=1.28+Math.sin(t*2)*.08;}this.updateTargetLabel(m,o,game.weaponLevel);}
     const hazards=new Set(game.hazards.map(h=>h.id));for(const[id,m]of this.hazardModels)if(!hazards.has(id)){m.removeFromParent();m.geometry.dispose();m.material.dispose();this.hazardModels.delete(id);}
     for(const h of game.hazards){let m=this.hazardModels.get(h.id);if(!m){m=mesh(new T.PlaneGeometry(3.2,24),unlit(0xffb25f,{transparent:true,opacity:.2,depthWrite:false,side:T.DoubleSide}),this.scene,h.x,.045,0);m.rotation.x=-Math.PI/2;m.castShadow=false;this.hazardModels.set(h.id,m);}m.material.opacity=h.fired?.46:.1+.22*Math.abs(Math.sin(h.age*13));}
     this.particles=this.particles.filter(p=>p.life>0);

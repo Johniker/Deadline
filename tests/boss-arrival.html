@@ -1,6 +1,6 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Проверка появления босса</title><link rel="stylesheet" href="/dist/style.css?v=0.9"><style>.checks{position:fixed;top:15px;left:15px;right:15px;display:flex;gap:12px;align-items:center;font:14px Arial;flex-wrap:wrap}.checks button{background:#d5fa58;color:#18221b;padding:12px}.checks span{background:#10222be6;padding:12px}</style></head><body><canvas id="game"></canvas><div class="checks"><button id="spawn">Появление босса</button><button id="resume">Продолжить движение</button><span id="result">12 мобов · бой приостановлен для сравнения</span><span id="count"></span></div><script type="module">
-import {Game} from '/dist/core.js?v=0.9';
-import {GameScene} from '/dist/scene.js?v=0.9';
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Проверка появления босса</title><link rel="stylesheet" href="/dist/style.css?v=0.10"><style>.checks{position:fixed;top:15px;left:15px;right:15px;display:flex;gap:12px;align-items:center;font:14px Arial;flex-wrap:wrap}.checks button{background:#d5fa58;color:#18221b;padding:12px}.checks span{background:#10222be6;padding:12px}</style></head><body><canvas id="game"></canvas><div class="checks"><button id="spawn">Появление босса</button><button id="resume">Продолжить движение</button><span id="result">12 мобов · бой приостановлен для сравнения</span><span id="count"></span></div><script type="module">
+import {Game} from '/dist/core.js?v=0.10';
+import {GameScene} from '/dist/scene.js?v=0.10';
 const scene=new GameScene(document.querySelector('canvas'));
 const game=new Game({random:()=>.5,onEvent:e=>scene.event(e)});game.start();
 game.enemies=[];game.targets=[];game.fireTimer=Infinity;game.spawnTimer=Infinity;game.leftTimer=Infinity;game.rightTimer=Infinity;game.nextBossAt=Infinity;
