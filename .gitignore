@@ -1,0 +1,21 @@
+# Local dependencies and generated reports
+node_modules/
+coverage/
+.cache/
+tmp/
+.tmp/
+
+# Local configuration
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Logs and system files
+*.log
+.DS_Store
+Thumbs.db
+
+# Local deployment archives
+*.tar.gz
+*.zip
