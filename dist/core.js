@@ -1,6 +1,6 @@
-import {makeJourney} from './journey.js?v=0.18';
-import {bossForWave} from './bosses.js?v=0.18';
-import {TRACK,marchSpeed} from './track.js?v=0.18';
+import {makeJourney,JOURNEY,remainingRun,marchPace,travelDistanceAt} from './journey.js?v=0.21';
+import {bossForWave} from './bosses.js?v=0.21';
+import {TRACK,marchSpeed,worldGap,bossGap} from './track.js?v=0.21';
 export const LANES={squad:-4.2,horde:0,weapon:4.2};
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function formation(n){const cols=Math.min(5,Math.ceil(Math.sqrt(n*1.5)));return Array.from({length:n},(_,i)=>({x:(i%cols-(Math.min(cols,n-Math.floor(i/cols)*cols)-1)/2)*.62,z:Math.floor(i/cols)*.56}));}
@@ -14,17 +14,17 @@ export function waveConfig(wave){
 
 export class Game{
   constructor({random=Math.random,onEvent=()=>{}}={}){this.random=random;this.onEvent=onEvent;this.id=0;this.mode='menu';this.reset();}
-  reset(){Object.assign(this,{x:0,targetX:0,hp:100,squad:1,damage:BALANCE.startDamage,fireInterval:BALANCE.startInterval,pierce:0,time:0,travelTime:0,journey:null,wave:1,waveTime:0,spawnTimer:3,rushTimer:8,fireTimer:.45,leftTimer:8,rightTimer:10,nextWeaponAt:24,nextBossAt:BALANCE.firstBossDelay,lastBossAt:0,bosses:0,bossNumber:0,kills:0,score:0,shots:0,damageTaken:0,targetsBroken:0,targetsMissed:0,recruits:0,casualties:0,hurtGrace:0,speedBoosts:0,weaponLevel:0,equippedWeapon:0,hitFlash:0,enemies:[],bullets:[],targets:[],hazards:[],weaponDrops:[],bossQueue:[],boss:null});}
+  reset(){Object.assign(this,{x:0,targetX:0,hp:100,squad:1,damage:BALANCE.startDamage,fireInterval:BALANCE.startInterval,pierce:0,time:0,travelTime:0,journey:null,worldExit:null,marchDistance:0,marchSpeed:0,worldOffset:0,walkDistance:0,wave:1,waveTime:0,spawnTimer:3,rushTimer:8,fireTimer:.45,leftTimer:8,rightTimer:10,nextWeaponAt:24,nextBossAt:BALANCE.firstBossDelay,lastBossAt:0,bosses:0,bossNumber:0,kills:0,score:0,shots:0,damageTaken:0,targetsBroken:0,targetsMissed:0,recruits:0,casualties:0,hurtGrace:0,speedBoosts:0,weaponLevel:0,equippedWeapon:0,hitFlash:0,enemies:[],bullets:[],targets:[],hazards:[],weaponDrops:[],bossQueue:[],boss:null});}
   emit(type,data={}){this.onEvent({type,...data});}
   start(){
     this.reset();this.mode='playing';
     this.supplySpeed=waveConfig(1).speed;
-    this.bossQueue=Array.from({length:TRACK.bossCount},(_,i)=>this.makeBoss(i+1,TRACK.initialBossZ-i*TRACK.bossGap));
+    this.bossQueue=[];for(let i=0;i<TRACK.bossCount;i++){const last=this.bossQueue.at(-1);this.bossQueue.push(this.makeBoss(i+1,last?last.z-bossGap(last.wave):TRACK.initialBossZ));}
     for(let i=0;i<6;i++){const e=this.spawnEnemy(0,-12-i*5.5,'normal',1);e.entryZ=TRACK.initialBossZ;}
     for(let z=-47;z>TRACK.initialBossZ+3;z-=4.5){const e=this.spawnEnemy(0,z,'normal',1);e.entryZ=TRACK.initialBossZ;}
     for(let group=1;group<this.bossQueue.length;group++){
       const ahead=this.bossQueue[group-1],behind=this.bossQueue[group],c=waveConfig(behind.wave),rows=Math.min(18,1+Math.floor((TRACK.bossGap-9)/(c.speed*c.interval*.9)));
-      for(let row=0;row<rows;row++)for(let lane=-1;lane<=1;lane++)this.spawnEnemy(lane*1.9,ahead.z-4-row*(TRACK.bossGap-9)/(rows-1),group>=2&&row%9===0?'brute':'normal',behind.wave);
+      for(let row=0;row<rows;row++)for(let lane=-1;lane<=1;lane++)this.spawnEnemy(lane*1.9,ahead.z-worldGap(ahead.wave)-4-row*(TRACK.bossGap-9)/(rows-1),group>=2&&row%9===0?'brute':'normal',behind.wave);
     }
     for(let z=-3,index=0;z>=TRACK.spawnZ;index++){this.spawnTarget('squad',z);z-=index===0?17:12+index*2;}
     this.rightSequence=0;
@@ -48,10 +48,10 @@ export class Game{
     const t={id:++this.id,kind,x:kind==='squad'?LANES.squad:LANES.weapon,z,hp,maxHp:hp,radius:1.28,hit:0,costLocked:z>=-34};this.targets.push(t);return t;
   }
   makeBoss(wave,z){const variant=bossForWave(wave),hp=waveConfig(wave).bossHp;return{id:++this.id,x:0,z,hp,maxHp:hp,wave,phase:this.random()*6.28,attack:2.7,radius:1.7,bossLike:true,variant:variant.id,name:variant.name,voice:variant.voice};}
-  fillBossQueue(){const needed=TRACK.bossCount-(this.boss?1:0);while(this.bossQueue.length<needed){const last=this.bossQueue.at(-1),wave=last?last.wave+1:this.wave;this.bossQueue.push(this.makeBoss(wave,Math.min(TRACK.spawnZ-20,(last?.z??TRACK.spawnZ)-TRACK.bossGap)));}}
+  fillBossQueue(){const needed=TRACK.bossCount-(this.boss?1:0);while(this.bossQueue.length<needed){const last=this.bossQueue.at(-1),wave=last?last.wave+1:this.worldExit?.toWave??this.wave;this.bossQueue.push(this.makeBoss(wave,Math.min(TRACK.spawnZ-20,(last?.z??TRACK.spawnZ)-bossGap(last?.wave??this.wave-1))));}}
   advanceBossQueue(dt){
     let leader=this.boss;
-    for(const b of this.bossQueue){b.phase+=dt;const line=leader?leader.z-TRACK.bossGap:TRACK.bossEntryZ;
+    for(const b of this.bossQueue){b.phase+=dt;const line=leader?leader.z-bossGap(leader.wave):TRACK.bossEntryZ;
       const speed=leader?marchSpeed(b.z,waveConfig(b.wave).bossSpeed,line):Math.max(.05,(TRACK.bossEntryZ-b.z)/Math.max(dt,this.nextBossAt-this.time));
       b.z=Math.max(b.z,Math.min(line,b.z+speed*dt));leader=b;
     }
@@ -68,7 +68,7 @@ export class Game{
   holdHorde(dt){
     const bosses=[...(this.boss?[this.boss]:[]),...this.bossQueue];
     if(this.crowdSource!==this.enemies||this.crowdCount!==this.enemies.length){this.crowdSource=this.enemies;this.crowdCount=this.enemies.length;this.crowdLanes=[[],[],[]];for(const e of this.enemies)this.crowdLanes[e.x<-.5?0:e.x>.5?2:1].push(e);for(const lane of this.crowdLanes)lane.sort((a,b)=>b.z-a.z);}
-    for(const lane of this.crowdLanes){let line=Infinity,barrierIndex=-1;for(const e of lane){while(barrierIndex+1<bosses.length&&bosses[barrierIndex+1].z>=e.z)barrierIndex++;const barrier=bosses[barrierIndex],limit=Math.min(line,barrier?barrier.z-3.1:Infinity),before=e.z,intended=e.z+dt*marchSpeed(e.z,e.speed,e.entryZ??-33);e.z=Math.max(e.z,Math.min(intended,limit));e.motionSpeed=dt>0?(e.z-before)/dt:0;e.walkTime=(e.walkTime??e.phase*.18)+Math.min(e.z-before,dt*2.7)*1.1;e.blocked=e.z<intended-.001;line=e.z-Math.max(e.kind==='brute'?1.9:1.35,e.speed*e.flowInterval*.9);}}
+    for(const lane of this.crowdLanes){let line=Infinity,barrierIndex=-1;for(const e of lane){if(this.worldExit&&!this.worldExit.enemyIds.has(e.id)){e.motionSpeed=0;e.blocked=true;line=e.z-1.35;continue;}while(barrierIndex+1<bosses.length&&bosses[barrierIndex+1].z>=e.z)barrierIndex++;const barrier=bosses[barrierIndex],limit=Math.min(line,barrier?barrier.z-3.1-(e.wave>barrier.wave?worldGap(barrier.wave):0):Infinity),before=e.z,intended=e.z+dt*marchSpeed(e.z,e.speed,e.entryZ??-33);e.z=Math.max(e.z,Math.min(intended,limit));e.motionSpeed=dt>0?(e.z-before)/dt:0;e.walkTime=(e.walkTime??e.phase*.18)+Math.min(e.z-before,dt*2.7)*1.1;e.blocked=e.z<intended-.001;line=e.z-Math.max(e.kind==='brute'?1.9:1.35,e.speed*e.flowInterval*.9);}}
   }
   hurt(n,losses=0){if(this.mode!=='playing')return;this.hp=Math.max(0,this.hp-n);this.damageTaken+=n;this.hitFlash=1;const lost=Math.min(this.squad,losses);this.squad-=lost;this.casualties+=lost;this.emit('hurt',{amount:n,lost});if(this.hp<=0||this.squad<=0)this.finish();}
   finish(){if(this.mode!=='playing')return;this.mode='lost';this.bullets=[];this.emit('finish');}
@@ -90,7 +90,7 @@ export class Game{
       bullet.remaining=0;if(target.hp<=0){if(target.kind==='weapon'){target.dead=true;const drop={id:++this.id,kind:'weapon',x:target.x,z:target.z,age:0};this.weaponDrops.push(drop);this.nextWeaponAt=this.time+30;this.emit('weaponDrop',{x:target.x,z:target.z});}else this.grant(target);}
     }else if(target.hp<=0){
       target.dead=true;this.emit('kill',{id:target.id,x:target.x,z:target.z,kind:target===this.boss?'boss':target.kind,voice:target.voice});
-      if(target===this.boss){const completedWaveTime=this.waveTime;this.boss=null;this.bosses++;this.wave++;this.waveTime=0;this.rushTimer=5;this.spawnTimer=Math.min(this.spawnTimer,.6);this.score+=1000;this.hp=Math.min(100,this.hp+8);this.nextBossAt=this.time+BALANCE.bossDelay;this.hazards=[];this.fillBossQueue();this.emit('bossDefeated',{number:this.bossNumber,wave:this.wave});if((this.wave-1)%3===0){this.journey=makeJourney(this.wave-1,completedWaveTime);this.emit('journeyStart',{wave:this.wave});}}
+      if(target===this.boss){this.boss=null;this.bosses++;this.score+=1000;this.hp=Math.min(100,this.hp+8);this.hazards=[];const clearing=this.wave%3===0;if(clearing){this.worldExit={fromWave:this.wave,toWave:this.wave+1,enemyIds:new Set(this.enemies.filter(e=>!e.dead&&e.z>7-remainingRun(this.marchDistance)-20).map(e=>e.id))};this.nextBossAt=Infinity;}else this.nextWave();this.fillBossQueue();this.emit('bossDefeated',{number:this.bossNumber,wave:clearing?this.wave+1:this.wave,clearing});}
       else{this.kills++;this.score+=target.kind==='brute'?70:20;}
     }
     if(bullet.kind==='rocket'&&!bullet.noSplash){
@@ -98,14 +98,19 @@ export class Game{
       const nearby=this.enemies.filter(e=>e!==target&&!e.dead&&Math.hypot(e.x-target.x,e.z-target.z)<radius).sort((a,b)=>Math.hypot(a.x-target.x,a.z-target.z)-Math.hypot(b.x-target.x,b.z-target.z)).slice(0,bullet.splashTargets||3);
       for(const e of nearby)this.damageEntity(e,{damage:bullet.damage*(bullet.splashFactor||.25),remaining:1,hitIds:new Set(),kind:'rocket',noSplash:true});
     }
+    this.tryJourney();
   }
+  nextWave(){this.wave++;this.waveTime=0;this.rushTimer=5;this.spawnTimer=Math.min(this.spawnTimer,.6);this.nextBossAt=this.time+BALANCE.bossDelay;}
+  tryJourney(){if(this.mode!=='playing'||!this.worldExit||this.journey||this.weaponDrops.length||this.enemies.some(e=>!e.dead&&this.worldExit.enemyIds.has(e.id)))return;const completed=this.worldExit.fromWave;this.enemies=this.enemies.filter(e=>!e.dead);this.targets=this.targets.filter(t=>!t.dead);this.worldExit=null;this.nextWave();this.journey=makeJourney(completed,this.marchDistance,this.worldOffset,this.marchSpeed);this.bullets=[];this.emit('journeyStart',{wave:this.wave});}
+  advanceMarch(dt){const target=marchPace(this.wave)*Math.min(1,Math.max(0,(JOURNEY.marchLimit-this.marchDistance)/12));this.marchSpeed+=clamp(target-this.marchSpeed,-dt*.5,dt*.5);const distance=Math.min(this.marchSpeed*dt,JOURNEY.marchLimit-this.marchDistance);this.marchDistance+=distance;this.walkDistance+=distance;}
+  arrive(){const completed=this.journey;for(const list of [this.enemies,this.targets,this.bossQueue,this.weaponDrops])for(const entity of list)entity.z+=completed.distance;const total=completed.fromDistance+completed.distance;completed.rebase=Math.floor((total+1e-8)/7)*7;this.worldOffset=total-completed.rebase;this.marchDistance=0;this.marchSpeed=completed.fromSpeed;this.journey=null;this.emit('journeyEnd',{wave:this.wave,id:completed.id,distance:completed.distance,rebase:completed.rebase});}
   step(dt){
     if(this.mode!=='playing')return;
-    dt=clamp(dt,0,.05);if(this.journey){const step=Math.min(dt,this.journey.duration-this.journey.elapsed);this.journey.elapsed+=step;this.travelTime+=step;if(this.journey.elapsed>=this.journey.duration-1e-8){const completed=this.journey;this.journey=null;this.emit('journeyEnd',{wave:this.wave,id:completed.id});}return;}this.time+=dt;this.waveTime+=dt;this.hitFlash=Math.max(0,this.hitFlash-dt*3);this.hurtGrace=Math.max(0,this.hurtGrace-dt);
+    dt=clamp(dt,0,.05);if(this.journey){const step=Math.min(dt,this.journey.duration-this.journey.elapsed);const before=travelDistanceAt(this.journey,this.journey.elapsed);this.journey.elapsed+=step;this.walkDistance+=travelDistanceAt(this.journey,this.journey.elapsed)-before;this.travelTime+=step;const crossing=7-JOURNEY.boundary-this.journey.march;if(!this.journey.crossed&&travelDistanceAt(this.journey,this.journey.elapsed)>=crossing){this.journey.crossed=true;this.emit('journeyCross',{wave:this.wave,x:0,z:7-travelDistanceAt(this.journey,this.journey.elapsed)});}if(this.journey.elapsed>=this.journey.duration-1e-8){this.arrive();}return;}this.advanceMarch(dt);this.time+=dt;this.waveTime+=dt;this.hitFlash=Math.max(0,this.hitFlash-dt*3);this.hurtGrace=Math.max(0,this.hurtGrace-dt);
     this.x=clamp(this.targetX,-4.8,4.8);
-    if(this.wave>=2&&!this.boss){this.rushTimer-=dt;if(this.rushTimer<=0){const config=waveConfig(this.wave),side=this.random()<.5?-1:1,wave=this.spawnWaveAtHorizon();this.rushTimer=Math.max(6.5,11-this.wave*.5);for(let i=0;i<config.rushCount&&this.enemies.length<TRACK.maxEnemies;i++){const e=this.spawnEnemy(i<2?side*1.98:(i%3-1)*1.85,TRACK.spawnZ-Math.floor(i/3)*1.5,i===0&&this.wave>=3?'runner':'normal',wave);e.speed*=1.15;}this.emit('rush');}}
+    if(!this.worldExit&&this.wave>=2&&!this.boss){this.rushTimer-=dt;if(this.rushTimer<=0){const config=waveConfig(this.wave),side=this.random()<.5?-1:1,wave=this.spawnWaveAtHorizon();this.rushTimer=Math.max(6.5,11-this.wave*.5);for(let i=0;i<config.rushCount&&this.enemies.length<TRACK.maxEnemies;i++){const e=this.spawnEnemy(i<2?side*1.98:(i%3-1)*1.85,TRACK.spawnZ-Math.floor(i/3)*1.5,i===0&&this.wave>=3?'runner':'normal',wave);e.speed*=1.15;}this.emit('rush');}}
     this.spawnTimer-=dt;
-    if(this.spawnTimer<=0){
+    if(!this.worldExit&&this.spawnTimer<=0){
       const wave=this.bossQueue.length?this.spawnWaveAtHorizon():this.wave,config=waveConfig(wave);this.spawnTimer=config.interval*(1-Math.min(.2,this.waveTime/220))*(this.boss?1.15:1);
       const count=config.batch;
       if(this.enemies.filter(e=>e.wave===wave).length<Math.min(72,3+wave*6))for(let i=0;i<count&&this.enemies.length<TRACK.maxEnemies;i++){
@@ -120,8 +125,8 @@ export class Game{
     if(this.rightTimer<=0&&tailZ('right')>=TRACK.spawnZ+26){
       this.rightTimer=10;this.spawnTarget(this.nextRightKind());
     }
-    this.advanceBossQueue(dt);
-    if(!this.boss&&this.time>=this.nextBossAt)this.spawnBoss(this.bossQueue[0]);
+    if(!this.worldExit)this.advanceBossQueue(dt);
+    if(!this.worldExit&&!this.boss&&this.time>=this.nextBossAt)this.spawnBoss(this.bossQueue[0]);
     this.fireTimer-=dt;
     if(this.fireTimer<=0){
       const profile=weaponProfile(this.equippedLevel());this.fireTimer=this.fireInterval*profile.cadence;const spots=formation(Math.min(this.squad,30));
@@ -153,6 +158,6 @@ export class Game{
     }
     for(const d of this.weaponDrops){d.age+=dt;if(d.age>=1.15&&!d.dead)this.grant(d);}this.weaponDrops=this.weaponDrops.filter(d=>!d.dead);
     for(const h of this.hazards){h.age+=dt;if(h.age>(h.delay||1.6)&&!h.fired){h.fired=true;this.emit('slam',{x:h.x,z:7});if(Math.abs(this.x-h.x)<1.8)this.hurt(20,Math.max(1,Math.ceil(this.squad*.18)));}}
-    if(this.enemies.some(e=>e.dead))this.enemies=this.enemies.filter(e=>!e.dead);this.targets=this.targets.filter(t=>!t.dead);this.hazards=this.hazards.filter(h=>h.age<(h.delay||1.6)+.4);this.bullets=this.bullets.filter(b=>b.remaining>0&&b.z>-56&&b.travel<(b.range||Infinity));
+    if(this.enemies.some(e=>e.dead))this.enemies=this.enemies.filter(e=>!e.dead);this.targets=this.targets.filter(t=>!t.dead);this.hazards=this.hazards.filter(h=>h.age<(h.delay||1.6)+.4);this.bullets=this.bullets.filter(b=>b.remaining>0&&b.z>-56&&b.travel<(b.range||Infinity));this.tryJourney();
   }
 }

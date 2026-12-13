@@ -1,9 +1,9 @@
-import {Game,weaponName,weaponProfile} from './core.js?v=0.18';
-import {GameScene} from './scene.js?v=0.18';
-import {AudioEngine,crowdProfile} from './audio.js?v=0.18';
-import {storage,watchVisibility} from './platform.js?v=0.18';
-import {biomeForWave} from './biomes.js?v=0.18';
-import {BOSSES} from './bosses.js?v=0.18';
+import {Game,weaponName,weaponProfile} from './core.js?v=0.21';
+import {GameScene} from './scene.js?v=0.21';
+import {AudioEngine,crowdProfile} from './audio.js?v=0.21';
+import {storage,watchVisibility} from './platform.js?v=0.21';
+import {biomeForWave} from './biomes.js?v=0.21';
+import {BOSSES} from './bosses.js?v=0.21';
 const $=id=>document.getElementById(id);
 const icons={
   sound:'<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
@@ -38,8 +38,8 @@ const game=new Game({onEvent:e=>{
   if(e.type==='blast')scene?.blast(e);
   if(e.type==='boss')announce(e.name, 'БОСС ПРИБЛИЖАЕТСЯ');
   if(e.type==='rush')announce('НАТИСК!', 'ПРИКРОЙ ФЛАНГИ');
-  if(e.type==='journeyStart')announce(biomeForWave(e.wave).name.toUpperCase(),'ОТРЯД В ПУТИ');if(e.type==='journeyEnd')announce('ВОЛНА '+e.wave,biomeForWave(e.wave).name.toUpperCase());
-  if(e.type==='bossDefeated')announce(`ВОЛНА ${e.wave}`, 'БОСС ПОВЕРЖЕН!');
+  if(e.type==='journeyStart')announce('ВПЕРЁД, ОТРЯД!','ПЕРЕБЕЖКА ЧЕРЕЗ РУБЕЖ');if(e.type==='journeyEnd')announce(biomeForWave(e.wave).name.toUpperCase(),'НОВАЯ ЛОКАЦИЯ · ВОЛНА '+e.wave);
+  if(e.type==='bossDefeated')announce(e.clearing?'ДОБЕЙ ОСТАВШИХСЯ':`ВОЛНА ${e.wave}`, 'БОСС ПОВЕРЖЕН!');
   if(e.type==='hurt'&&e.lost)toast(`−${e.lost} ${e.lost===1?'боец':'бойцов'}`,true);
   if(e.type==='pickup')toast(e.text);
   if(e.type==='weaponChanged')toast(e.text);
@@ -49,7 +49,7 @@ const game=new Game({onEvent:e=>{
     show('result');show('hud',false);show('pause',false);$('result-desc').textContent='Собирай усиления по бокам и возвращайся к орде.';$('result-wave').textContent=game.wave;$('result-time').textContent=clock(game.time+game.travelTime);$('result-score').textContent=game.score.toLocaleString('ru-RU');const old=storage.get('record-v5',0),record=Math.max(old,game.score);storage.set('record-v5',record);$('record').textContent=game.score>old?'НОВЫЙ РЕКОРД!':'РЕКОРД: '+record.toLocaleString('ru-RU');$('replay').focus({preventScroll:true});
   }
 }});
-function start(){if(!scene||!assetsReady)return;audio.unlock();scene.characters.galleryIndex=null;show('bestiary-screen',false);keys.clear();clearTimeout(announcementTimer);$('announcement').classList.remove('show');document.body.classList.add('in-game');for(const id of ['menu','footer','pause-screen','result'])show(id,false);show('hud');show('pause');$('tutorial').style.opacity=1;game.start();}
+function start(){if(!scene||!assetsReady)return;audio.unlock();scene.characters.galleryIndex=null;show('bestiary-screen',false);keys.clear();clearTimeout(announcementTimer);clearTimeout(toastTimer);$('announcement').classList.remove('show');$('toast').classList.remove('show');document.body.classList.add('in-game');for(const id of ['menu','footer','pause-screen','result'])show(id,false);show('hud');show('pause');$('tutorial').style.opacity=1;game.start();}
 $('start').addEventListener('click',start);$('replay').addEventListener('click',start);$('restart-pause').addEventListener('click',start);$('resume').addEventListener('click',()=>game.resume());$('pause').addEventListener('click',()=>game.pause());
 $('back-menu').addEventListener('click',()=>{game.reset();game.mode='menu';document.body.classList.remove('in-game');show('result',false);show('hud',false);show('pause',false);for(const id of ['menu','footer'])show(id);$('start').focus({preventScroll:true});});
 $('sound').addEventListener('click',()=>{audio.unlock();audio.enabled=!audio.enabled;storage.set('sound',audio.enabled);soundButton();});
@@ -63,8 +63,8 @@ function gallery(index){scene.characters.galleryIndex=(index+8)%8;const n=scene.
 $('graphics-quality').addEventListener('change',()=>{scene?.setQuality($('graphics-quality').value);storage.set('graphics-quality',scene.quality);});
 $('bestiary').onclick=()=>{if(assetsReady)gallery(0);};$('boss-prev').onclick=()=>gallery(scene.characters.galleryIndex-1);$('boss-next').onclick=()=>gallery(scene.characters.galleryIndex+1);$('bestiary-back').onclick=()=>{scene.characters.galleryIndex=null;show('bestiary-screen',false);show('menu');show('footer');};$('boss-voice').onclick=()=>{audio.unlock();audio.voice(scene.characters.galleryIndex);scene.characters.attackTime=scene.characters.attackDuration=1.6;if(!audio.enabled)toast('Включи звук в верхнем углу.');};
 function hud(){
-  audio.sync({mode:game.mode,baseInterval:game.fireInterval,interval:game.fireInterval*weaponProfile(game.equippedLevel()).cadence,wave:game.wave,boss:!!game.boss,journey:!!game.journey&&game.journey.elapsed>=(game.journey.leadIn||0),crowd:crowdProfile(game.journey?[]:game.enemies,game.mode)});
-  $('damage-flash').style.opacity=game.hitFlash*.7;$('wave-number').textContent=`ВОЛНА ${game.wave}`;
+  audio.sync({mode:game.mode,baseInterval:game.fireInterval,interval:game.fireInterval*weaponProfile(game.equippedLevel()).cadence,wave:game.wave,boss:!!game.boss,journey:!!game.journey,crowd:crowdProfile(game.journey?[]:game.enemies,game.mode)});
+  $('damage-flash').style.opacity=game.hitFlash*.7;$('wave-number').textContent=`ВОЛНА ${game.journey?.fromWave??game.wave}`;document.body.classList.toggle('boss-active',!!game.boss&&game.mode==='playing');
   show('weapon-select',game.weaponLevel>0);$('weapon-select').setAttribute('aria-label','Сменить оружие. Выбрано: '+weaponName(game.equippedLevel()));
   show('boss-hud',!!game.boss&&game.mode==='playing');if(game.boss){const hp=Math.max(0,game.boss.hp/game.boss.maxHp*100);$('boss-fill').style.width=hp+'%';$('boss-fill').parentElement.setAttribute('aria-valuenow',Math.ceil(hp));$('boss-title').textContent=game.boss.name;}
   if(game.time>7.5)$('tutorial').style.opacity=0;

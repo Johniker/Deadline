@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.js';
-import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.18';
-import {bossForWave} from './bosses.js?v=0.18';
-import {TRACK} from './track.js?v=0.18';
-import {journeyPose} from './journey.js?v=0.18';
+import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.21';
+import {bossForWave} from './bosses.js?v=0.21';
+import {TRACK} from './track.js?v=0.21';
+import {routePose} from './journey.js?v=0.21';
 
 export class CharacterStage{
   constructor(scene,onProgress){
@@ -27,27 +27,27 @@ export class CharacterStage{
   }
   render({game,soldiers,enemies,recruitTargets=[],menu,t,dt,movement,recoil}){
     if(!this.library)return;
-    const travel=journeyPose(game.journey),gallery=this.galleryIndex!==null,buckets={'survivor':[],zombie:[],'zombie-maimed':[],'zombie-heavy':[]};
+    const travel=routePose(game),gallery=this.galleryIndex!==null,buckets={'survivor':[],zombie:[],'zombie-maimed':[],'zombie-heavy':[]};
     if(!gallery){
-      buckets.survivor=soldiers.map((p,i)=>({...p,rotation:Math.PI,scale:.86,clip:movement>.04?'Run_Gun':'Idle_Gun',time:t*(movement>.04?(game.journey?1.6:1.1):1)+i*.13,pitch:-recoil*.035}));
+      buckets.survivor=soldiers.map((p,i)=>({...p,rotation:Math.PI,scale:.86,clip:game.journey||movement>.04?'Run_Gun':!menu&&game.marchSpeed>.02?'Walk_Gun':'Idle_Gun',time:(game.journey?game.walkDistance*.24:movement>.04?t*1.1:!menu&&game.marchSpeed>.02?game.walkDistance*.9:t)+i*.13,pitch:(game.journey?travel.run*.07:0)-recoil*.035}));
       for(const target of recruitTargets){const phase=Number(target.id)||String(target.id).charCodeAt(1)||0;buckets.survivor.push({x:target.x,y:.46,z:target.z,rotation:.16+Math.sin(t*.5+phase)*.06,scale:.86,clip:'Idle_Gun',time:t+phase*.17,hit:(target.hit||0)*3});}
       for(const e of enemies){const heavy=e.kind==='brute';buckets[this.kind(e)].push({...e,scale:heavy?1.13:e.kind==='runner'?.88:.94,clip:(e.motionSpeed??e.speed??1)>.02?(e.kind==='runner'?'Run':'Walk'):'Idle',time:(e.motionSpeed??e.speed??1)>.02?(e.walkTime??e.phase*.18+t*1.1):t*.55+e.phase*.18,pitch:-e.hit*.4,hit:e.hit*6});}
-      this.corpses=this.corpses.filter(e=>e.age<1.6).slice(-36);for(const e of this.corpses){e.age+=dt;if(game.journey&&travel.combatAlpha<.005)continue;buckets[e.model].push({...e,z:e.z-travel.distance,scale:e.kind==='brute'?1.13:.94,clip:'Idle',time:e.age,pitch:-Math.min(1,e.age/.55)*Math.PI/2,roll:Math.sin(e.id)*.2*Math.min(1,e.age*3),alpha:Math.min(1,(1.6-e.age)*3)*travel.combatAlpha});}
+      this.corpses=this.corpses.filter(e=>e.age<1.6).slice(-36);for(const e of this.corpses){e.age+=dt;if(game.journey&&travel.combatAlpha<.005)continue;buckets[e.model].push({...e,z:e.z,scale:e.kind==='brute'?1.13:.94,clip:'Idle',time:e.age,pitch:-Math.min(1,e.age/.55)*Math.PI/2,roll:Math.sin(e.id)*.2*Math.min(1,e.age*3),alpha:Math.min(1,(1.6-e.age)*3)*travel.combatAlpha});}
     }
-    for(const name of Object.keys(buckets)){this.batches[name].update(buckets[name].filter(a=>a.z>=-70));this.farBatches[name].update(buckets[name].filter(a=>a.z<-70));}
+    for(const name of Object.keys(buckets)){this.batches[name].update(buckets[name].filter(a=>a.z>=-70-travel.offset));this.farBatches[name].update(buckets[name].filter(a=>a.z<-70-travel.offset));}
     for(const r of this.rigs.values())r.group.visible=false;
-    if(!gallery&&!menu&&!game.journey)for(const queued of game.bossQueue||[]){const def=bossForWave(queued.wave),rig=this.rig(def);rig.play(def.walk,false,def.stride);rig.update(dt);rig.group.visible=true;rig.group.position.set(queued.x,0,queued.z);rig.group.rotation.set(0,Math.sin(queued.phase*.55)*.035,0);}
+    if(!gallery&&!menu)for(const queued of game.bossQueue||[]){const def=bossForWave(queued.wave),rig=this.rig(def);rig.play(game.journey?'Idle':def.walk,false,def.stride);rig.update(dt);rig.group.visible=true;rig.group.position.set(queued.x,0,queued.z-travel.combatOffset);rig.group.rotation.set(0,Math.sin(queued.phase*.55)*.035,0);}
     let b=game.journey?null:game.boss,variant=bossForWave(game.wave);
     if(gallery){variant=bossForWave(this.galleryIndex+1);b={x:0,z:0,phase:t};}
     else if(menu){variant=bossForWave(8);b={x:0,z:-34,phase:t};}
     this.attackTime=Math.max(0,this.attackTime-dt);
     if(b){const rig=this.rig(variant);if(!this.currentBoss||this.currentBoss.id!==b.id){this.currentBoss={id:b.id,rig,variant};this.attackTime=0;}
       const attack=this.attackTime>0&&(!menu||gallery),clip=attack?variant.attack:variant.walk,native=rig.actions.get(clip)?.getClip().duration||1;
-      rig.play(clip,attack&&!variant.flying,attack?native/(this.attackDuration||1.3):variant.stride);rig.update(dt);rig.group.visible=true;rig.group.position.set(b.x,variant.flying?1.1+Math.sin(t*2.7)*.32:0,b.z);rig.group.rotation.set(variant.flying&&attack?-.24:0,gallery?Math.sin(t*.2)*.28:Math.sin(b.phase*.55)*.035,0);
+      rig.play(clip,attack&&!variant.flying,attack?native/(this.attackDuration||1.3):variant.stride);rig.update(dt);rig.group.visible=true;rig.group.position.set(b.x,variant.flying?1.1+Math.sin(t*2.7)*.32:0,b.z-(gallery||menu?0:travel.combatOffset));rig.group.rotation.set(variant.flying&&attack?-.24:0,gallery?Math.sin(t*.2)*.28:Math.sin(b.phase*.55)*.035,0);
       if(b.hit)rig.group.position.x+=Math.sin(t*110)*b.hit*.28;
     }else if(!this.dyingBoss)this.currentBoss=null;
-    if(this.dyingBoss&&!gallery&&!menu){const d=this.dyingBoss;d.age=Math.max(d.age+dt,game.journey?.elapsed||0);d.rig.group.visible=!game.journey||game.journey.elapsed<.35;d.rig.update(dt);d.rig.group.position.set(d.x,-Math.max(0,d.age-1.4)*3,d.z-travel.distance);d.rig.group.rotation.x=-Math.min(1,d.age/.8)*Math.PI/2;d.rig.group.rotation.z=Math.sin(d.x+1)*Math.min(.2,d.age*.2);if(d.age>2.3){d.rig.group.visible=false;this.dyingBoss=null;}}
+    if(this.dyingBoss&&!gallery&&!menu){const d=this.dyingBoss;d.age=Math.max(d.age+dt,game.journey?.elapsed||0);d.rig.group.visible=d.age<2.3;d.rig.update(dt);d.rig.group.position.set(d.x,-Math.max(0,d.age-1.4)*3,d.z);d.rig.group.rotation.x=-Math.min(1,d.age/.8)*Math.PI/2;d.rig.group.rotation.z=Math.sin(d.x+1)*Math.min(.2,d.age*.2);if(d.age>2.3){d.rig.group.visible=false;this.dyingBoss=null;}}
     const drops=gallery||game.journey?[]:game.weaponDrops||[],ids=new Set(drops.map(d=>d.id));for(const[id,g]of this.drops)if(!ids.has(id)){g.removeFromParent();g.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose();}});this.drops.delete(id);}
-    for(const d of drops){let g=this.drops.get(d.id);if(!g){g=this.weapon();this.scene.add(g);this.drops.set(d.id,g);}const u=Math.min(1,d.age/1.15),fly=Math.max(0,(u-.48)/.52),ease=fly*fly*(3-2*fly);g.position.set(T.MathUtils.lerp(d.x,game.x,ease),1.2+Math.sin(u*Math.PI)*2.8,T.MathUtils.lerp(d.z,6,ease));g.rotation.set(u*Math.PI*.7,u*Math.PI*4,Math.sin(u*Math.PI)*.35);g.scale.setScalar(1-ease*.65);}
+    for(const d of drops){let g=this.drops.get(d.id);if(!g){g=this.weapon();this.scene.add(g);this.drops.set(d.id,g);}const u=Math.min(1,d.age/1.15),fly=Math.max(0,(u-.48)/.52),ease=fly*fly*(3-2*fly);g.position.set(T.MathUtils.lerp(d.x,game.x,ease),1.2+Math.sin(u*Math.PI)*2.8,T.MathUtils.lerp(d.z,6,ease)-travel.combatOffset);g.rotation.set(u*Math.PI*.7,u*Math.PI*4,Math.sin(u*Math.PI)*.35);g.scale.setScalar(1-ease*.65);}
   }
 }
