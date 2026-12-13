@@ -1,33 +1,34 @@
-import {bossForWave} from './bosses.js?v=0.12';
-import {TRACK,marchSpeed} from './track.js?v=0.12';
+import {makeJourney} from './journey.js?v=0.18';
+import {bossForWave} from './bosses.js?v=0.18';
+import {TRACK,marchSpeed} from './track.js?v=0.18';
 export const LANES={squad:-4.2,horde:0,weapon:4.2};
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function formation(n){const cols=Math.min(5,Math.ceil(Math.sqrt(n*1.5)));return Array.from({length:n},(_,i)=>({x:(i%cols-(Math.min(cols,n-Math.floor(i/cols)*cols)-1)/2)*.62,z:Math.floor(i/cols)*.56}));}
 export const weaponName=level=>level===0?'Штурмовые винтовки':level===1?'Пулемёты':level===2?'Плазмомёты':`Ракетницы Mk ${level-2}`;
 export function weaponProfile(level){return level===0?{kind:'rifle',cadence:1,power:1,speed:28,pierce:0,radius:0,range:24}:level===1?{kind:'machine',cadence:.7,power:1.1,speed:43,pierce:0,radius:0,range:30}:level===2?{kind:'plasma',cadence:.9,power:1.2,speed:32,pierce:1,radius:.12,range:25}:{kind:'rocket',cadence:1.85,power:1.85,speed:24,pierce:0,radius:.1,splash:1.35,splashFactor:.25,splashTargets:3,range:25};}
-export const BALANCE={startDamage:3,startInterval:1.05,bulletSpeed:28,maxSquad:30,firstBossDelay:45,bossDelay:34};
+export const BALANCE={startDamage:3,startInterval:.85,bulletSpeed:28,maxSquad:30,firstBossDelay:22,bossDelay:18};
 export function waveConfig(wave){
   const n=Math.max(0,wave-1),rate=1.05+Math.max(0,n-1)*.47;
-  return{hp:6*1.4**Math.min(n,3)*1.22**Math.max(0,n-3),interval:n===0?3:3/rate,batch:n===0?1:3,speed:n===0?.9:1.45+n*.27,bossHp:200+170*n+45*n*n,bossSpeed:n===0?.75:.85+n*.14,rushCount:Math.min(7,3+n)};
+  return{hp:6*1.4**Math.min(n,3)*1.22**Math.max(0,n-3),interval:n===0?2.6:3/rate,batch:n===0?1:3,speed:n===0?1.35:1.45+n*.27,bossHp:140+170*n+45*n*n,bossSpeed:n===0?.9:.85+n*.14,rushCount:Math.min(7,3+n)};
 }
 
 export class Game{
   constructor({random=Math.random,onEvent=()=>{}}={}){this.random=random;this.onEvent=onEvent;this.id=0;this.mode='menu';this.reset();}
-  reset(){Object.assign(this,{x:0,targetX:0,hp:100,squad:1,damage:BALANCE.startDamage,fireInterval:BALANCE.startInterval,pierce:0,time:0,wave:1,waveTime:0,spawnTimer:3,rushTimer:8,fireTimer:.45,leftTimer:8,rightTimer:10,nextWeaponAt:24,nextBossAt:BALANCE.firstBossDelay,lastBossAt:0,bosses:0,bossNumber:0,kills:0,score:0,shots:0,damageTaken:0,targetsBroken:0,targetsMissed:0,recruits:0,casualties:0,hurtGrace:0,speedBoosts:0,weaponLevel:0,equippedWeapon:0,hitFlash:0,enemies:[],bullets:[],targets:[],hazards:[],weaponDrops:[],bossQueue:[],boss:null});}
+  reset(){Object.assign(this,{x:0,targetX:0,hp:100,squad:1,damage:BALANCE.startDamage,fireInterval:BALANCE.startInterval,pierce:0,time:0,travelTime:0,journey:null,wave:1,waveTime:0,spawnTimer:3,rushTimer:8,fireTimer:.45,leftTimer:8,rightTimer:10,nextWeaponAt:24,nextBossAt:BALANCE.firstBossDelay,lastBossAt:0,bosses:0,bossNumber:0,kills:0,score:0,shots:0,damageTaken:0,targetsBroken:0,targetsMissed:0,recruits:0,casualties:0,hurtGrace:0,speedBoosts:0,weaponLevel:0,equippedWeapon:0,hitFlash:0,enemies:[],bullets:[],targets:[],hazards:[],weaponDrops:[],bossQueue:[],boss:null});}
   emit(type,data={}){this.onEvent({type,...data});}
   start(){
     this.reset();this.mode='playing';
     this.supplySpeed=waveConfig(1).speed;
     this.bossQueue=Array.from({length:TRACK.bossCount},(_,i)=>this.makeBoss(i+1,TRACK.initialBossZ-i*TRACK.bossGap));
-    for(let i=0;i<4;i++){const e=this.spawnEnemy(0,-16-i*8,'normal',1);e.entryZ=TRACK.initialBossZ;}
-    for(let z=-48;z>TRACK.initialBossZ+3;z-=2.7){const e=this.spawnEnemy(0,z,'normal',1);e.entryZ=TRACK.initialBossZ;}
+    for(let i=0;i<6;i++){const e=this.spawnEnemy(0,-12-i*5.5,'normal',1);e.entryZ=TRACK.initialBossZ;}
+    for(let z=-47;z>TRACK.initialBossZ+3;z-=4.5){const e=this.spawnEnemy(0,z,'normal',1);e.entryZ=TRACK.initialBossZ;}
     for(let group=1;group<this.bossQueue.length;group++){
       const ahead=this.bossQueue[group-1],behind=this.bossQueue[group],c=waveConfig(behind.wave),rows=Math.min(18,1+Math.floor((TRACK.bossGap-9)/(c.speed*c.interval*.9)));
       for(let row=0;row<rows;row++)for(let lane=-1;lane<=1;lane++)this.spawnEnemy(lane*1.9,ahead.z-4-row*(TRACK.bossGap-9)/(rows-1),group>=2&&row%9===0?'brute':'normal',behind.wave);
     }
     for(let z=-3,index=0;z>=TRACK.spawnZ;index++){this.spawnTarget('squad',z);z-=index===0?17:12+index*2;}
     this.rightSequence=0;
-    for(let z=-4,index=0;z>=TRACK.spawnZ;index++){this.spawnTarget(this.nextRightKind(),z);z-=index===0?20:14+index*2;}
+    for(let z=-4,index=0;z>=TRACK.spawnZ;index++){this.spawnTarget(this.nextRightKind(),z);z-=index===0?20:index===2?26:14+index*2;}
     this.emit('start');
   }
   pause(){if(this.mode==='playing'){this.mode='paused';this.emit('pause');}}
@@ -40,7 +41,7 @@ export class Game{
     const e={id:++this.id,x:clamp(x,-2.05,2.05),z,hp,maxHp:hp,kind,wave,flowInterval:config.interval,radius:kind==='brute'?.62:.44,speed:config.speed*(kind==='runner'?1.7:kind==='brute'?.75:1),phase:this.random()*6.28,hit:0};
     this.enemies.push(e);return e;
   }
-  targetHealth(kind){return kind==='weapon'?(this.weaponLevel===0?300:500+Math.max(0,this.weaponLevel-1)*150):kind==='squad'?9+this.recruits*2+Math.floor(this.recruits**1.5)*.8+(this.wave-1)*10:12+this.speedBoosts*4+this.speedBoosts**1.5+(this.wave-1)*8;}
+  targetHealth(kind){return kind==='weapon'?(this.weaponLevel===0?150:400+Math.max(0,this.weaponLevel-1)*150):kind==='squad'?9+this.recruits*2+Math.floor(this.recruits**1.5)*.8+(this.wave-1)*10:12+this.speedBoosts*4+this.speedBoosts**1.5+(this.wave-1)*8;}
   nextRightKind(){const index=this.rightSequence++;return index===3||index>=6&&(index-6)%4===0?'weapon':'speed';}
   spawnTarget(kind,z=TRACK.spawnZ){
     const hp=this.targetHealth(kind);
@@ -67,7 +68,7 @@ export class Game{
   holdHorde(dt){
     const bosses=[...(this.boss?[this.boss]:[]),...this.bossQueue];
     if(this.crowdSource!==this.enemies||this.crowdCount!==this.enemies.length){this.crowdSource=this.enemies;this.crowdCount=this.enemies.length;this.crowdLanes=[[],[],[]];for(const e of this.enemies)this.crowdLanes[e.x<-.5?0:e.x>.5?2:1].push(e);for(const lane of this.crowdLanes)lane.sort((a,b)=>b.z-a.z);}
-    for(const lane of this.crowdLanes){let line=Infinity,barrierIndex=-1;for(const e of lane){while(barrierIndex+1<bosses.length&&bosses[barrierIndex+1].z>=e.z)barrierIndex++;const barrier=bosses[barrierIndex],limit=Math.min(line,barrier?barrier.z-3.1:Infinity),intended=e.z+dt*marchSpeed(e.z,e.speed,e.entryZ??-33);e.z=Math.max(e.z,Math.min(intended,limit));e.blocked=e.z<intended-.001;line=e.z-Math.max(e.kind==='brute'?1.9:1.35,e.speed*e.flowInterval*.9);}}
+    for(const lane of this.crowdLanes){let line=Infinity,barrierIndex=-1;for(const e of lane){while(barrierIndex+1<bosses.length&&bosses[barrierIndex+1].z>=e.z)barrierIndex++;const barrier=bosses[barrierIndex],limit=Math.min(line,barrier?barrier.z-3.1:Infinity),before=e.z,intended=e.z+dt*marchSpeed(e.z,e.speed,e.entryZ??-33);e.z=Math.max(e.z,Math.min(intended,limit));e.motionSpeed=dt>0?(e.z-before)/dt:0;e.walkTime=(e.walkTime??e.phase*.18)+Math.min(e.z-before,dt*2.7)*1.1;e.blocked=e.z<intended-.001;line=e.z-Math.max(e.kind==='brute'?1.9:1.35,e.speed*e.flowInterval*.9);}}
   }
   hurt(n,losses=0){if(this.mode!=='playing')return;this.hp=Math.max(0,this.hp-n);this.damageTaken+=n;this.hitFlash=1;const lost=Math.min(this.squad,losses);this.squad-=lost;this.casualties+=lost;this.emit('hurt',{amount:n,lost});if(this.hp<=0||this.squad<=0)this.finish();}
   finish(){if(this.mode!=='playing')return;this.mode='lost';this.bullets=[];this.emit('finish');}
@@ -89,7 +90,7 @@ export class Game{
       bullet.remaining=0;if(target.hp<=0){if(target.kind==='weapon'){target.dead=true;const drop={id:++this.id,kind:'weapon',x:target.x,z:target.z,age:0};this.weaponDrops.push(drop);this.nextWeaponAt=this.time+30;this.emit('weaponDrop',{x:target.x,z:target.z});}else this.grant(target);}
     }else if(target.hp<=0){
       target.dead=true;this.emit('kill',{id:target.id,x:target.x,z:target.z,kind:target===this.boss?'boss':target.kind,voice:target.voice});
-      if(target===this.boss){this.boss=null;this.bosses++;this.wave++;this.waveTime=0;this.rushTimer=5;this.spawnTimer=Math.min(this.spawnTimer,.6);this.score+=1000;this.hp=Math.min(100,this.hp+8);this.nextBossAt=this.time+BALANCE.bossDelay;this.hazards=[];this.fillBossQueue();this.emit('bossDefeated',{number:this.bossNumber,wave:this.wave});}
+      if(target===this.boss){const completedWaveTime=this.waveTime;this.boss=null;this.bosses++;this.wave++;this.waveTime=0;this.rushTimer=5;this.spawnTimer=Math.min(this.spawnTimer,.6);this.score+=1000;this.hp=Math.min(100,this.hp+8);this.nextBossAt=this.time+BALANCE.bossDelay;this.hazards=[];this.fillBossQueue();this.emit('bossDefeated',{number:this.bossNumber,wave:this.wave});if((this.wave-1)%3===0){this.journey=makeJourney(this.wave-1,completedWaveTime);this.emit('journeyStart',{wave:this.wave});}}
       else{this.kills++;this.score+=target.kind==='brute'?70:20;}
     }
     if(bullet.kind==='rocket'&&!bullet.noSplash){
@@ -100,7 +101,7 @@ export class Game{
   }
   step(dt){
     if(this.mode!=='playing')return;
-    dt=clamp(dt,0,.05);this.time+=dt;this.waveTime+=dt;this.hitFlash=Math.max(0,this.hitFlash-dt*3);this.hurtGrace=Math.max(0,this.hurtGrace-dt);
+    dt=clamp(dt,0,.05);if(this.journey){const step=Math.min(dt,this.journey.duration-this.journey.elapsed);this.journey.elapsed+=step;this.travelTime+=step;if(this.journey.elapsed>=this.journey.duration-1e-8){const completed=this.journey;this.journey=null;this.emit('journeyEnd',{wave:this.wave,id:completed.id});}return;}this.time+=dt;this.waveTime+=dt;this.hitFlash=Math.max(0,this.hitFlash-dt*3);this.hurtGrace=Math.max(0,this.hurtGrace-dt);
     this.x=clamp(this.targetX,-4.8,4.8);
     if(this.wave>=2&&!this.boss){this.rushTimer-=dt;if(this.rushTimer<=0){const config=waveConfig(this.wave),side=this.random()<.5?-1:1,wave=this.spawnWaveAtHorizon();this.rushTimer=Math.max(6.5,11-this.wave*.5);for(let i=0;i<config.rushCount&&this.enemies.length<TRACK.maxEnemies;i++){const e=this.spawnEnemy(i<2?side*1.98:(i%3-1)*1.85,TRACK.spawnZ-Math.floor(i/3)*1.5,i===0&&this.wave>=3?'runner':'normal',wave);e.speed*=1.15;}this.emit('rush');}}
     this.spawnTimer-=dt;

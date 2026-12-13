@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.js';
 import {GLTFLoader} from './vendor/addons/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/addons/SkeletonUtils.js';
-import {BOSSES} from './bosses.js?v=0.12';
+import {BOSSES} from './bosses.js?v=0.18';
 
 const root=new URL('./assets/models/',import.meta.url);
 function smoothGroups(geometry){
@@ -80,7 +80,7 @@ export function bakeAnimation(asset,names){
 const vatCode=`
 attribute float vatIndex;attribute vec3 animFrame;attribute float actorAlpha;attribute float actorHit;
 uniform sampler2D posePositions;uniform sampler2D poseNormals;uniform vec2 poseSize;uniform float poseStride;
-varying float vActorAlpha;varying float vActorHit;
+varying float vActorAlpha;varying float vActorHit;varying float vActorHeight;
 vec3 readPose(sampler2D source,float frame){float index=frame*poseStride+vatIndex;return texture2D(source,(vec2(mod(index,poseSize.x),floor(index/poseSize.x))+.5)/poseSize).xyz;}
 `;
 function wireAnimation(material,part,depth=false){
@@ -88,12 +88,13 @@ function wireAnimation(material,part,depth=false){
     Object.assign(shader.uniforms,{posePositions:{value:part.positionTexture},poseNormals:{value:part.normalTexture},poseSize:{value:new T.Vector2(part.width,part.height)},poseStride:{value:part.stride}});
     shader.vertexShader=vatCode+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=normalize(mix(readPose(poseNormals,animFrame.x),readPose(poseNormals,animFrame.y),animFrame.z));\n#ifdef USE_TANGENT\nvec3 objectTangent=vec3(tangent.xyz);\n#endif');
-    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','vec3 transformed=mix(readPose(posePositions,animFrame.x),readPose(posePositions,animFrame.y),animFrame.z);vActorAlpha=actorAlpha;vActorHit=actorHit;');
-    shader.fragmentShader='varying float vActorAlpha;varying float vActorHit;\n'+shader.fragmentShader;
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','vec3 transformed=mix(readPose(posePositions,animFrame.x),readPose(posePositions,animFrame.y),animFrame.z);vActorAlpha=actorAlpha;vActorHit=actorHit;vActorHeight=transformed.y;');
+    shader.fragmentShader='varying float vActorAlpha;varying float vActorHit;varying float vActorHeight;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(vActorAlpha<fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453))discard;');
+    if(!depth)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat paintedLight=mix(.74,1.06,smoothstep(.08,1.75,vActorHeight));float pigment=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb=mix(vec3(pigment),diffuseColor.rgb,.88)*paintedLight;');
     if(!depth)shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.35,.15,.07)*vActorHit;');
   };
-  material.customProgramCacheKey=()=>`animated-v1-${depth?'depth':'surface'}`;return material;
+  material.customProgramCacheKey=()=>`animated-v2-${depth?'depth':'surface'}`;return material;
 }
 const dummy=new T.Object3D();
 export class AnimatedBatch{
@@ -119,6 +120,7 @@ export class AnimatedBatch{
 
 export function createRig(asset,parent,height){
   const model=cloneSkeleton(asset.scene),normalizer=normalizeMatrix(model,height),group=new T.Group(),pivot=new T.Group();pivot.matrix.copy(normalizer);pivot.matrixAutoUpdate=false;pivot.add(model);group.add(pivot);parent.add(group);
+  model.traverse(m=>{if(!m.isMesh)return;m.material=m.material.clone();m.material.onBeforeCompile=shader=>{shader.uniforms.styleHeight={value:height};shader.vertexShader='varying float figureHeight;uniform float styleHeight;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nfigureHeight=(modelMatrix*vec4(transformed,1.)).y/styleHeight;');shader.fragmentShader='varying float figureHeight;\n'+shader.fragmentShader;shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat valueLight=mix(.76,1.06,smoothstep(.03,.9,figureHeight));float pigment=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb=mix(vec3(pigment),diffuseColor.rgb,.9)*valueLight;');};m.material.customProgramCacheKey=()=> 'painted-boss-v1';});
   const mixer=new T.AnimationMixer(model),actions=new Map(asset.animations.map(clip=>[clip.name,mixer.clipAction(clip)]));let current=null;
   return{group,model,mixer,actions,play(name,once=false,speed=1){const next=actions.get(name)||actions.get('Idle')||actions.values().next().value;if(!next)return;if(current!==next){next.reset().setEffectiveTimeScale(speed).setEffectiveWeight(1).play();next.setLoop(once?T.LoopOnce:T.LoopRepeat,once?1:Infinity);next.clampWhenFinished=once;if(current)current.crossFadeTo(next,.16,false);current=next;}else next.setEffectiveTimeScale(speed);},update(dt){mixer.update(dt);if(asset.soldier)poseSoldier(model);}};
 }

@@ -1,0 +1,20 @@
+[
+  {
+    "file": "technovillain.mp3",
+    "title": "Technovillain",
+    "author": "Joth",
+    "license": "CC0 1.0",
+    "source": "https://opengameart.org/content/technovillain-0",
+    "original": "technovillain.mp3",
+    "changes": "Original MP3 and ID3 metadata retained. Runtime gain, low-pass and pitch-preserving playback-rate adjustment only."
+  },
+  {
+    "file": "the-rush.mp3",
+    "title": "The Rush",
+    "author": "tebruno99",
+    "license": "CC0 1.0",
+    "source": "https://opengameart.org/content/the-rush",
+    "original": "The Rush.mp3",
+    "changes": "Original MP3 and ID3 metadata retained. Runtime gain, low-pass and pitch-preserving playback-rate adjustment only."
+  }
+]

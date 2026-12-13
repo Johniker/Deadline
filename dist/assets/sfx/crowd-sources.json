@@ -1,0 +1,37 @@
+[
+  {
+    "file": "crowd-groan-1.wav",
+    "original": "ZombieMoans - Track 5 - ZombieMoan1.wav",
+    "author": "EmoPreben",
+    "source": "https://opengameart.org/content/zombie-moans-01-by-emopreben",
+    "license": "CC0 1.0",
+    "duration": 2.13,
+    "changes": "Mono 22050 Hz PCM16; silence trim; 95 Hz high-pass / 2600 Hz low-pass; peak normalization to 0.6; 30/50 ms edge fades. Original pitch retained."
+  },
+  {
+    "file": "crowd-groan-2.wav",
+    "original": "ZombieMoans - Track 6 - ZombieMoan2.wav",
+    "author": "EmoPreben",
+    "source": "https://opengameart.org/content/zombie-moans-01-by-emopreben",
+    "license": "CC0 1.0",
+    "duration": 1.863,
+    "changes": "Mono 22050 Hz PCM16; silence trim; 95 Hz high-pass / 2600 Hz low-pass; peak normalization to 0.6; 30/50 ms edge fades. Original pitch retained."
+  },
+  {
+    "file": "crowd-groan-3.wav",
+    "original": "ZombieMoans - Track 7 - ZombieMoan3.wav",
+    "author": "EmoPreben",
+    "source": "https://opengameart.org/content/zombie-moans-01-by-emopreben",
+    "license": "CC0 1.0",
+    "duration": 1.5,
+    "changes": "Mono 22050 Hz PCM16; silence trim; 95 Hz high-pass / 2600 Hz low-pass; peak normalization to 0.6; 30/50 ms edge fades. Original pitch retained."
+  },
+  {
+    "file": "crowd-voices.ogg",
+    "original": "darsycho__zombie-moans.ogg",
+    "author": "Darsycho",
+    "license": "CC0 1.0",
+    "source": "https://opengameart.org/content/zombie-moans",
+    "changes": "Original Ogg Vorbis retained. Voiced excerpts layered at original pitch into a quiet, seamless stereo crowd bed at runtime."
+  }
+]

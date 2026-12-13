@@ -47,3 +47,9 @@ export function makeDrum(kind,sampleRate=44100){
   }
   return finish(samples,sampleRate,.7);
 }
+// A soft, irregular shoe scuff for the aggregate crowd; never one voice per zombie.
+export function makeShuffle(variant=0,sampleRate=44100){
+  const samples=new Float32Array(Math.ceil(sampleRate*.22)),random=noiseSource(3721+variant*541);let low=0,mid=0;
+  for(let i=0;i<samples.length;i++){const t=i/sampleRate,n=random();low+=(1-Math.exp(-2*Math.PI*750/sampleRate))*(n-low);mid+=(1-Math.exp(-2*Math.PI*2800/sampleRate))*(n-mid);const heel=Math.exp(-t*95),toe=t>.065?Math.exp(-(t-.065)*55):0,drag=Math.exp(-(((t-.10)/.05)**2));samples[i]=low*(heel*.8+toe*.45)+(mid-low)*drag*.13+Math.sin(2*Math.PI*(105+variant*8)*t)*Math.exp(-t*80)*.08;}
+  return finish(samples,sampleRate,.65);
+}

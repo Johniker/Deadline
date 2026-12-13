@@ -13,3 +13,13 @@ License: https://creativecommons.org/publicdomain/zero/1.0/
 Edits: silence trimming, a 60 Hz high-pass / 8.5 kHz low-pass, level normalization, short edge fades, mono PCM at 22050 Hz. The original pitch is retained; playback is at 1×. Roars, attacks and death are independent samples. Full per-file provenance is in sources.json.
 
 UI, shot and impact tones remain original procedural game effects.
+
+## Crowd voices (v0.15)
+
+**EmoPreben — Zombie Moans 01**, CC0 1.0: https://opengameart.org/content/zombie-moans-01-by-emopreben
+
+Three original human zombie vocal recordings from zombiemoans_-_wav.zip, tracks 5–7. Edits: silence trimming, mono mixdown, 95 Hz high-pass / 2.6 kHz low-pass, peak normalization, edge fades, PCM16 at 22050 Hz. Original pitch retained. Per-file provenance: crowd-sources.json. Foot shuffles are original generated effects; no television soundtracks or recordings are used.
+
+## Continuous crowd bed (v0.16)
+
+Additional voices: **Darsycho — Zombie moans**, CC0 1.0: https://opengameart.org/content/zombie-moans. Original Ogg file retained. Voiced excerpts from this recording and the three EmoPreben recordings are layered, without changing pitch, into a continuous stereo loop. Independent original-pitch groans and generated foot shuffles add foreground detail.

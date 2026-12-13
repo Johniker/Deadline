@@ -1,0 +1,23 @@
+[
+  {
+    "file": "pine-tree.glb",
+    "author": "Mint",
+    "license": "CC0 1.0",
+    "source": "https://mint.gg/free-3d-models/pine-tree",
+    "changes": "Scale, rotation, PBR roughness and instancing; pine tree receives a runtime snow surface tint. Original embedded textures retained."
+  },
+  {
+    "file": "palm-tree.glb",
+    "author": "Mint",
+    "license": "CC0 1.0",
+    "source": "https://mint.gg/free-3d-models/palm-tree",
+    "changes": "Scale, rotation, PBR roughness and instancing; pine tree receives a runtime snow surface tint. Original embedded textures retained."
+  },
+  {
+    "file": "oak-tree.glb",
+    "author": "Mint",
+    "license": "CC0 1.0",
+    "source": "https://mint.gg/free-3d-models/oak-tree",
+    "changes": "Scale, rotation, PBR roughness and instancing; pine tree receives a runtime snow surface tint. Original embedded textures retained."
+  }
+]
