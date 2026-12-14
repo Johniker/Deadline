@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
   <meta name="theme-color" content="#183655"><meta name="description" content="DEADLANE. Собирай отряд, усиливай оружие и сдерживай орду. Играй мышью или пальцем.">
   <title>DEADLANE — Последний рубеж</title>
-  <link rel="icon" href="./icon.svg?v=0.21" type="image/svg+xml"><link rel="stylesheet" href="./style.css?v=0.21">
+  <link rel="icon" href="./icon.svg?v=0.28" type="image/svg+xml"><link rel="stylesheet" href="./style.css?v=0.28">
 </head>
 <body>
   <canvas id="game" aria-label="Игровая трасса. Двигайте мышью или ведите пальцем, чтобы управлять отрядом."></canvas>
@@ -20,7 +20,6 @@
       <p class="intro">Больше отряд. Мощнее оружие.<br>Выдержишь следующую волну?</p>
       <button id="start" class="primary" disabled><span class="play-icon" aria-hidden="true"></span><span>В БОЙ!</span></button>
       <button id="bestiary" class="secondary bestiary-link" disabled><span id="bestiary-icon" aria-hidden="true"></span> БОССЫ</button>
-      <div class="menu-controls"><span id="control-icon" aria-hidden="true"></span><span>Двигай мышью или пальцем.<br>Отряд стреляет сам.</span></div>
     </section>
     <section id="bestiary-screen" class="bestiary-screen hidden" aria-label="Бестиарий">
       <div class="eyebrow" id="bestiary-wave">БОСС 1 / 8</div><h2 id="bestiary-name">МЯСНИК</h2><p id="bestiary-desc"></p>
@@ -31,7 +30,6 @@
       <div class="wave-badge"><span id="wave-icon" aria-hidden="true"></span><span id="wave-number">ВОЛНА 1</span></div>
       <div id="boss-hud" class="boss-hud hidden"><div class="boss-caption"><span id="boss-icon" aria-hidden="true"></span><span id="boss-title">МЯСНИК</span></div><div class="boss-health" role="progressbar" aria-label="Здоровье босса" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="boss-fill"></i></div></div>
       <button type="button" id="weapon-select" class="icon-btn weapon-cycle hidden" aria-label="Сменить оружие" title="Сменить оружие · Q или 1–4"><span id="weapon-icon"></span></button>
-      <div id="tutorial" class="tutorial"><span id="drag-icon" aria-hidden="true"></span><span>Двигай отряд</span></div>
     </section>
     <div id="announcement" class="announcement" aria-live="polite"></div>
     <div id="toast" class="toast" aria-live="polite"></div>
@@ -40,6 +38,6 @@
     <div id="error" class="modal hidden"><div class="small-panel"><h2>НЕ УДАЛОСЬ ЗАПУСТИТЬ 3D</h2><p>Открой игру в Chrome с включённым аппаратным ускорением.</p><button class="primary" onclick="location.reload()">ПОВТОРИТЬ</button></div></div>
   </main>
   <footer id="footer"><a class="credits-link" href="./credits.html">Авторы материалов</a></footer>
-  <script type="module" src="./main.js?v=0.21"></script>
+  <script type="module" src="./main.js?v=0.28"></script>
 </body>
 </html>

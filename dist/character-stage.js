@@ -1,12 +1,13 @@
 import * as T from './vendor/three.module.js';
-import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.21';
-import {bossForWave} from './bosses.js?v=0.21';
-import {TRACK} from './track.js?v=0.21';
-import {routePose} from './journey.js?v=0.21';
+import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.28';
+import {bossForWave} from './bosses.js?v=0.28';
+import {RecruitArrivals} from './action-art.js?v=0.28';
+import {TRACK} from './track.js?v=0.28';
+import {routePose} from './journey.js?v=0.28';
 
 export class CharacterStage{
   constructor(scene,onProgress){
-    this.scene=scene;this.corpses=[];this.rigs=new Map();this.currentBoss=null;this.dyingBoss=null;this.attackTime=0;this.galleryIndex=null;this.drops=new Map();
+    this.scene=scene;this.arrivals=new RecruitArrivals();this.corpses=[];this.rigs=new Map();this.currentBoss=null;this.dyingBoss=null;this.attackTime=0;this.galleryIndex=null;this.drops=new Map();
     this.ready=loadCharacterAssets(onProgress).then(library=>{this.library=library;this.batches={};this.farBatches={};for(const name of Object.keys(library.crowds)){const capacity=name==='survivor'?64:TRACK.maxEnemies+36;this.batches[name]=new AnimatedBatch(library.crowds[name],scene,capacity);this.farBatches[name]=new AnimatedBatch(library.crowds[name],scene,capacity,false);}return this;});
   }
   kind(e){return e.kind==='brute'?'zombie-heavy':e.kind==='runner'||e.id%4===0?'zombie-maimed':'zombie';}
@@ -19,7 +20,9 @@ export class CharacterStage{
   rig(variant){
     if(!this.library)return null;if(!this.rigs.has(variant.id)){const r=createRig(this.library.assets[variant.model],this.scene,variant.height);r.group.visible=false;this.rigs.set(variant.id,r);}return this.rigs.get(variant.id);
   }
+  soldierPoses(soldiers,dt){return this.arrivals.update(soldiers,dt);}
   event(e){
+    this.arrivals.event(e);
     if(e.type==='start'){this.corpses=[];this.dyingBoss=null;this.currentBoss=null;this.attackTime=0;for(const d of this.drops.values())d.removeFromParent();this.drops.clear();}
     if(e.type==='kill'&&e.kind!=='boss')this.corpses.push({...e,model:this.kind(e),age:0});
     if(e.type==='warning')this.attackTime=this.attackDuration=e.delay||1.3;
@@ -29,7 +32,7 @@ export class CharacterStage{
     if(!this.library)return;
     const travel=routePose(game),gallery=this.galleryIndex!==null,buckets={'survivor':[],zombie:[],'zombie-maimed':[],'zombie-heavy':[]};
     if(!gallery){
-      buckets.survivor=soldiers.map((p,i)=>({...p,rotation:Math.PI,scale:.86,clip:game.journey||movement>.04?'Run_Gun':!menu&&game.marchSpeed>.02?'Walk_Gun':'Idle_Gun',time:(game.journey?game.walkDistance*.24:movement>.04?t*1.1:!menu&&game.marchSpeed>.02?game.walkDistance*.9:t)+i*.13,pitch:(game.journey?travel.run*.07:0)-recoil*.035}));
+      buckets.survivor=soldiers.map((p,i)=>({...p,rotation:Math.PI,scale:.86,clip:p.joining||game.journey||movement>.04?'Run_Gun':!menu&&game.marchSpeed>.02?'Walk_Gun':'Idle_Gun',time:p.joining?p.joinTime:(game.journey?game.walkDistance*.24:movement>.04?t*1.1:!menu&&game.marchSpeed>.02?game.walkDistance*.9:t)+i*.13,pitch:(game.journey?travel.run*.07:0)-recoil*.035}));
       for(const target of recruitTargets){const phase=Number(target.id)||String(target.id).charCodeAt(1)||0;buckets.survivor.push({x:target.x,y:.46,z:target.z,rotation:.16+Math.sin(t*.5+phase)*.06,scale:.86,clip:'Idle_Gun',time:t+phase*.17,hit:(target.hit||0)*3});}
       for(const e of enemies){const heavy=e.kind==='brute';buckets[this.kind(e)].push({...e,scale:heavy?1.13:e.kind==='runner'?.88:.94,clip:(e.motionSpeed??e.speed??1)>.02?(e.kind==='runner'?'Run':'Walk'):'Idle',time:(e.motionSpeed??e.speed??1)>.02?(e.walkTime??e.phase*.18+t*1.1):t*.55+e.phase*.18,pitch:-e.hit*.4,hit:e.hit*6});}
       this.corpses=this.corpses.filter(e=>e.age<1.6).slice(-36);for(const e of this.corpses){e.age+=dt;if(game.journey&&travel.combatAlpha<.005)continue;buckets[e.model].push({...e,z:e.z,scale:e.kind==='brute'?1.13:.94,clip:'Idle',time:e.age,pitch:-Math.min(1,e.age/.55)*Math.PI/2,roll:Math.sin(e.id)*.2*Math.min(1,e.age*3),alpha:Math.min(1,(1.6-e.age)*3)*travel.combatAlpha});}

@@ -1,9 +1,9 @@
-import {Game,weaponName,weaponProfile} from './core.js?v=0.21';
-import {GameScene} from './scene.js?v=0.21';
-import {AudioEngine,crowdProfile} from './audio.js?v=0.21';
-import {storage,watchVisibility} from './platform.js?v=0.21';
-import {biomeForWave} from './biomes.js?v=0.21';
-import {BOSSES} from './bosses.js?v=0.21';
+import {Game,weaponName,weaponProfile} from './core.js?v=0.28';
+import {GameScene} from './scene.js?v=0.28';
+import {AudioEngine,crowdProfile} from './audio.js?v=0.28';
+import {storage,watchVisibility} from './platform.js?v=0.28';
+import {biomeForWave} from './biomes.js?v=0.28';
+import {BOSSES} from './bosses.js?v=0.28';
 const $=id=>document.getElementById(id);
 const icons={
   sound:'<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
@@ -21,7 +21,7 @@ const icons={
   wave:'<path d="m4 8 3 3 5-7 5 7 3-3-2 12H6L4 8Z"/><path d="M8 16h8"/>'
 };
 const svg=name=>`<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]||icons.power}</svg>`;
-for(const[id,icon]of Object.entries({sound:'sound',pause:'pause','weapon-icon':'rifle','control-icon':'mouse','drag-icon':'hand','wave-icon':'wave','bestiary-icon':'skull','boss-icon':'skull','pause-symbol':'pause','result-symbol':'skull'}))$(id).innerHTML=svg(icon);
+for(const[id,icon]of Object.entries({sound:'sound',pause:'pause','weapon-icon':'rifle','wave-icon':'wave','bestiary-icon':'skull','boss-icon':'skull','pause-symbol':'pause','result-symbol':'skull'}))$(id).innerHTML=svg(icon);
 const audio=new AudioEngine();audio.enabled=storage.get('sound',true);audio.musicVolume=storage.get('music-volume',.26);audio.effectsVolume=storage.get('effects-volume',.72);audio.hordeVolume=storage.get('horde-volume',.45);let scene,announcementTimer,toastTimer,prev=performance.now(),keys=new Set();
 const show=(id,on=true)=>$(id).classList.toggle('hidden',!on);
 const clock=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
@@ -49,7 +49,7 @@ const game=new Game({onEvent:e=>{
     show('result');show('hud',false);show('pause',false);$('result-desc').textContent='Собирай усиления по бокам и возвращайся к орде.';$('result-wave').textContent=game.wave;$('result-time').textContent=clock(game.time+game.travelTime);$('result-score').textContent=game.score.toLocaleString('ru-RU');const old=storage.get('record-v5',0),record=Math.max(old,game.score);storage.set('record-v5',record);$('record').textContent=game.score>old?'НОВЫЙ РЕКОРД!':'РЕКОРД: '+record.toLocaleString('ru-RU');$('replay').focus({preventScroll:true});
   }
 }});
-function start(){if(!scene||!assetsReady)return;audio.unlock();scene.characters.galleryIndex=null;show('bestiary-screen',false);keys.clear();clearTimeout(announcementTimer);clearTimeout(toastTimer);$('announcement').classList.remove('show');$('toast').classList.remove('show');document.body.classList.add('in-game');for(const id of ['menu','footer','pause-screen','result'])show(id,false);show('hud');show('pause');$('tutorial').style.opacity=1;game.start();}
+function start(){if(!scene||!assetsReady)return;audio.unlock();scene.characters.galleryIndex=null;show('bestiary-screen',false);keys.clear();clearTimeout(announcementTimer);clearTimeout(toastTimer);$('announcement').classList.remove('show');$('toast').classList.remove('show');document.body.classList.add('in-game');for(const id of ['menu','footer','pause-screen','result'])show(id,false);show('hud');show('pause');game.start();}
 $('start').addEventListener('click',start);$('replay').addEventListener('click',start);$('restart-pause').addEventListener('click',start);$('resume').addEventListener('click',()=>game.resume());$('pause').addEventListener('click',()=>game.pause());
 $('back-menu').addEventListener('click',()=>{game.reset();game.mode='menu';document.body.classList.remove('in-game');show('result',false);show('hud',false);show('pause',false);for(const id of ['menu','footer'])show(id);$('start').focus({preventScroll:true});});
 $('sound').addEventListener('click',()=>{audio.unlock();audio.enabled=!audio.enabled;storage.set('sound',audio.enabled);soundButton();});
@@ -67,6 +67,5 @@ function hud(){
   $('damage-flash').style.opacity=game.hitFlash*.7;$('wave-number').textContent=`ВОЛНА ${game.journey?.fromWave??game.wave}`;document.body.classList.toggle('boss-active',!!game.boss&&game.mode==='playing');
   show('weapon-select',game.weaponLevel>0);$('weapon-select').setAttribute('aria-label','Сменить оружие. Выбрано: '+weaponName(game.equippedLevel()));
   show('boss-hud',!!game.boss&&game.mode==='playing');if(game.boss){const hp=Math.max(0,game.boss.hp/game.boss.maxHp*100);$('boss-fill').style.width=hp+'%';$('boss-fill').parentElement.setAttribute('aria-valuenow',Math.ceil(hp));$('boss-title').textContent=game.boss.name;}
-  if(game.time>7.5)$('tutorial').style.opacity=0;
 }
 let hudTime=0;function frame(now){const dt=Math.min((now-prev)/1000,.05);prev=now;if(game.mode==='playing'){let direction=0;if(keys.has('ArrowLeft')||keys.has('KeyA'))direction--;if(keys.has('ArrowRight')||keys.has('KeyD'))direction++;if(direction&&!game.journey)game.targetX=Math.max(-4.9,Math.min(4.9,game.targetX+direction*dt*9));game.step(dt);}scene?.render(game,dt);hudTime+=dt;if(hudTime>.06){hudTime=0;hud();}requestAnimationFrame(frame);}requestAnimationFrame(frame);

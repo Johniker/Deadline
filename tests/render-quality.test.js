@@ -13,3 +13,15 @@ test('post-processing uses the exact canvas pixel size, including fractional DPR
 test('mobile rendering draws straight to the display with no resampling passes',async()=>{const{PostFX}=await import('../dist/postfx.js');const targets=[],renders=[],renderer={extensions:{has:()=>false},setRenderTarget:t=>targets.push(t),render:(scene,camera)=>renders.push([scene,camera])},post=new PostFX(renderer),scene={},camera={};post.direct=true;post.render(scene,camera);assert.deepEqual(targets,[null]);assert.deepEqual(renders,[[scene,camera]]);});
 
 test('HDR post-processing avoids multisample resolve and keeps one-physical-pixel antialiasing',async()=>{const{PostFX}=await import('../dist/postfx.js');for(const floating of [false,true]){const post=new PostFX({extensions:{has:()=>floating}});assert.equal(post.frame.samples,0);post.resize(960,600,1.25);assert.equal(post.combine.uniforms.pixel.value.x,1/1200);assert.equal(post.combine.uniforms.pixel.value.y,1/750);}});
+
+test('HDR bloom and edge filter both guard their input before passing light to other pixels',async()=>{
+  const {PostFX}=await import('../dist/postfx.js');
+  const post=new PostFX({extensions:{has:()=>true}});
+  for(const {fragmentShader:shader} of [post.extract,post.combine]) {
+    assert.match(shader,/floatBitsToUint/);
+    assert.equal(shader.match(/texture2D\(source,/g).length,1);
+    assert.match(shader,/return fallback/);
+  }
+  assert.match(post.extract.fragmentShader,/readHDR\(vUv,vec3\(0\.\)\)/);
+  assert.match(post.combine.fragmentShader,/readHDR\(vUv,average\)/);
+});

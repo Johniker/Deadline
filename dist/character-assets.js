@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.js';
 import {GLTFLoader} from './vendor/addons/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/addons/SkeletonUtils.js';
-import {BOSSES} from './bosses.js?v=0.21';
+import {BOSSES} from './bosses.js?v=0.28';
 
 const root=new URL('./assets/models/',import.meta.url);
 function smoothGroups(geometry){
@@ -13,9 +13,10 @@ function smoothNormals(geometry,groups){
   geometry.computeVertexNormals();const n=geometry.attributes.normal;
   for(const group of groups){let x=0,y=0,z=0;for(const i of group){x+=n.getX(i);y+=n.getY(i);z+=n.getZ(i);}const length=Math.hypot(x,y,z)||1;for(const i of group)n.setXYZ(i,x/length,y/length,z/length);}
 }
+// Moving figures retain their road shadows; coarse PCF self-shadowing causes crawling blocks.
 function polish(asset){
-  asset.scene.traverse(m=>{if(!m.isMesh)return;m.geometry=m.geometry.clone();smoothNormals(m.geometry,smoothGroups(m.geometry));m.castShadow=true;m.receiveShadow=true;m.frustumCulled=false;
-    const list=Array.isArray(m.material)?m.material:[m.material];for(const material of list){material.flatShading=false;material.roughness=.78;material.metalness=.035;if(material.map){material.map.anisotropy=4;material.map.minFilter=T.LinearMipmapLinearFilter;material.map.magFilter=T.LinearFilter;}material.needsUpdate=true;}
+  asset.scene.traverse(m=>{if(!m.isMesh)return;m.geometry=m.geometry.clone();smoothNormals(m.geometry,smoothGroups(m.geometry));m.castShadow=true;m.receiveShadow=false;m.frustumCulled=false;
+    const list=Array.isArray(m.material)?m.material:[m.material];for(const material of list){material.flatShading=false;material.roughness=.57;material.metalness=.025;if(material.map){material.map.anisotropy=4;material.map.minFilter=T.LinearMipmapLinearFilter;material.map.magFilter=T.LinearFilter;}material.needsUpdate=true;}
   });return asset;
 }
 function prepareSoldier(survivor,rifle){
@@ -91,10 +92,10 @@ function wireAnimation(material,part,depth=false){
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','vec3 transformed=mix(readPose(posePositions,animFrame.x),readPose(posePositions,animFrame.y),animFrame.z);vActorAlpha=actorAlpha;vActorHit=actorHit;vActorHeight=transformed.y;');
     shader.fragmentShader='varying float vActorAlpha;varying float vActorHit;varying float vActorHeight;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(vActorAlpha<fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453))discard;');
-    if(!depth)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat paintedLight=mix(.74,1.06,smoothstep(.08,1.75,vActorHeight));float pigment=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb=mix(vec3(pigment),diffuseColor.rgb,.88)*paintedLight;');
+    if(!depth)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat paintedLight=mix(.70,1.10,smoothstep(.08,1.75,vActorHeight));float pigment=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb=mix(vec3(pigment),diffuseColor.rgb,1.08)*paintedLight;');
     if(!depth)shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.35,.15,.07)*vActorHit;');
   };
-  material.customProgramCacheKey=()=>`animated-v2-${depth?'depth':'surface'}`;return material;
+  material.customProgramCacheKey=()=>`animated-v3-${depth?'depth':'surface'}`;return material;
 }
 const dummy=new T.Object3D();
 export class AnimatedBatch{
@@ -103,7 +104,7 @@ export class AnimatedBatch{
     for(const part of asset.parts){
       const geometry=part.geometry.clone(),frames=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3),alpha=new T.InstancedBufferAttribute(new Float32Array(capacity),1),hit=new T.InstancedBufferAttribute(new Float32Array(capacity),1);
       geometry.setAttribute('animFrame',frames);geometry.setAttribute('actorAlpha',alpha);geometry.setAttribute('actorHit',hit);
-      const material=wireAnimation(part.material.clone(),part),mesh=new T.InstancedMesh(geometry,material,capacity);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.castShadow=shadows;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.count=0;mesh.customDepthMaterial=wireAnimation(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),part,true);this.group.add(mesh);this.parts.push({mesh,frames,alpha,hit});
+      const material=wireAnimation(part.material.clone(),part),mesh=new T.InstancedMesh(geometry,material,capacity);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.castShadow=shadows;mesh.receiveShadow=false;mesh.frustumCulled=false;mesh.count=0;mesh.customDepthMaterial=wireAnimation(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),part,true);this.group.add(mesh);this.parts.push({mesh,frames,alpha,hit});
     }
   }
   update(actors){
@@ -120,7 +121,7 @@ export class AnimatedBatch{
 
 export function createRig(asset,parent,height){
   const model=cloneSkeleton(asset.scene),normalizer=normalizeMatrix(model,height),group=new T.Group(),pivot=new T.Group();pivot.matrix.copy(normalizer);pivot.matrixAutoUpdate=false;pivot.add(model);group.add(pivot);parent.add(group);
-  model.traverse(m=>{if(!m.isMesh)return;m.material=m.material.clone();m.material.onBeforeCompile=shader=>{shader.uniforms.styleHeight={value:height};shader.vertexShader='varying float figureHeight;uniform float styleHeight;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nfigureHeight=(modelMatrix*vec4(transformed,1.)).y/styleHeight;');shader.fragmentShader='varying float figureHeight;\n'+shader.fragmentShader;shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat valueLight=mix(.76,1.06,smoothstep(.03,.9,figureHeight));float pigment=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb=mix(vec3(pigment),diffuseColor.rgb,.9)*valueLight;');};m.material.customProgramCacheKey=()=> 'painted-boss-v1';});
+  model.traverse(m=>{if(!m.isMesh)return;m.material=m.material.clone();m.material.onBeforeCompile=shader=>{shader.uniforms.styleHeight={value:height};shader.vertexShader='varying float figureHeight;uniform float styleHeight;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nfigureHeight=(modelMatrix*vec4(transformed,1.)).y/styleHeight;');shader.fragmentShader='varying float figureHeight;\n'+shader.fragmentShader;shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat valueLight=mix(.71,1.10,smoothstep(.03,.9,figureHeight));float pigment=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb=mix(vec3(pigment),diffuseColor.rgb,1.06)*valueLight;');};m.material.customProgramCacheKey=()=> 'painted-boss-v2';});
   const mixer=new T.AnimationMixer(model),actions=new Map(asset.animations.map(clip=>[clip.name,mixer.clipAction(clip)]));let current=null;
   return{group,model,mixer,actions,play(name,once=false,speed=1){const next=actions.get(name)||actions.get('Idle')||actions.values().next().value;if(!next)return;if(current!==next){next.reset().setEffectiveTimeScale(speed).setEffectiveWeight(1).play();next.setLoop(once?T.LoopOnce:T.LoopRepeat,once?1:Infinity);next.clampWhenFinished=once;if(current)current.crossFadeTo(next,.16,false);current=next;}else next.setEffectiveTimeScale(speed);},update(dt){mixer.update(dt);if(asset.soldier)poseSoldier(model);}};
 }

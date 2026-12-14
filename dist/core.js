@@ -1,6 +1,6 @@
-import {makeJourney,JOURNEY,remainingRun,marchPace,travelDistanceAt} from './journey.js?v=0.21';
-import {bossForWave} from './bosses.js?v=0.21';
-import {TRACK,marchSpeed,worldGap,bossGap} from './track.js?v=0.21';
+import {makeJourney,JOURNEY,remainingRun,marchPace,travelDistanceAt} from './journey.js?v=0.28';
+import {bossForWave} from './bosses.js?v=0.28';
+import {TRACK,marchSpeed,worldGap,bossGap} from './track.js?v=0.28';
 export const LANES={squad:-4.2,horde:0,weapon:4.2};
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function formation(n){const cols=Math.min(5,Math.ceil(Math.sqrt(n*1.5)));return Array.from({length:n},(_,i)=>({x:(i%cols-(Math.min(cols,n-Math.floor(i/cols)*cols)-1)/2)*.62,z:Math.floor(i/cols)*.56}));}
@@ -73,12 +73,12 @@ export class Game{
   hurt(n,losses=0){if(this.mode!=='playing')return;this.hp=Math.max(0,this.hp-n);this.damageTaken+=n;this.hitFlash=1;const lost=Math.min(this.squad,losses);this.squad-=lost;this.casualties+=lost;this.emit('hurt',{amount:n,lost});if(this.hp<=0||this.squad<=0)this.finish();}
   finish(){if(this.mode!=='playing')return;this.mode='lost';this.bullets=[];this.emit('finish');}
   grant(t){
-    if(t.dead)return;t.dead=true;this.targetsBroken++;this.score+=t.kind==='weapon'?250:35;
+    if(t.dead)return;const squadBefore=this.squad;t.dead=true;this.targetsBroken++;this.score+=t.kind==='weapon'?250:35;
     let text;
     if(t.kind==='squad'){this.squad=Math.min(BALANCE.maxSquad,this.squad+1);this.recruits++;text='+1 боец';}
     else if(t.kind==='speed'){this.fireInterval=Math.max(.36,this.fireInterval/1.08);this.speedBoosts++;text='+8% скорострельности';}
     else{this.weaponLevel++;this.damage*=this.weaponLevel===1?1.15:this.weaponLevel<=3?1.18:1.12;this.equippedWeapon=Math.min(3,this.weaponLevel);this.pierce=weaponProfile(this.equippedLevel()).pierce;this.nextWeaponAt=this.time+30;text=`${weaponName(this.equippedLevel())} · оружие получено`;}
-    this.emit('pickup',{text,x:t.x,z:t.z,kind:t.kind});
+    this.emit('pickup',{text,x:t.x,z:t.z,kind:t.kind,squad:this.squad,gained:t.kind==='squad'&&this.squad>squadBefore});
   }
   damageEntity(target,bullet){
     if(['squad','speed','weapon'].includes(target.kind))target.costLocked=true;
@@ -135,7 +135,7 @@ export class Game{
     }
     if(this.boss){const b=this.boss;b.phase+=dt;b.z+=dt*waveConfig(this.wave).bossSpeed;b.x=Math.sin(b.phase*.55)*.2;b.hit=Math.max(0,(b.hit||0)-dt);b.attack-=dt;
       if(b.z>5.5){this.hurt(100,this.squad);return;}
-      if(b.attack<=0){b.attack=this.wave===1?4.6:Math.max(2.2,3.8-this.wave*.2);const delay=this.wave===1?1.6:Math.max(1.05,1.55-this.wave*.07);this.hazards.push({id:++this.id,x:this.x,age:0,fired:false,delay});this.emit('warning',{voice:b.voice,delay});}
+      if(b.attack<=0){b.attack=this.wave===1?4.6:Math.max(2.2,3.8-this.wave*.2);const delay=this.wave===1?1.6:Math.max(1.05,1.55-this.wave*.07);this.hazards.push({id:++this.id,x:this.x,sourceX:b.x,sourceY:bossForWave(this.wave).height*.58,sourceZ:b.z,bossId:b.id,age:0,fired:false,delay});this.emit('warning',{voice:b.voice,delay});}
     }
     this.holdHorde(dt);
     for(const e of this.enemies){

@@ -1,4 +1,4 @@
-import {makeShuffle} from './sound-design.js?v=0.21';
+import {makeShuffle} from './sound-design.js?v=0.28';
 export const CROWD_BANK=Object.freeze(['crowd-groan-1.wav','crowd-groan-2.wav','crowd-groan-3.wav','crowd-voices.ogg']);
 const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,v));
 export function crowdProfile(enemies=[],mode='playing'){
