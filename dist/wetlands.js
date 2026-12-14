@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.js';
-import {geometry as G,material as mat,addMesh as mesh} from './render-utils.js?v=0.28';
-import {groundTint,paintGround} from './surface-art.js?v=0.28';
-import {MARSHES,marshRadius,marshWaterY,terrainHeight,basinWaterY} from './terrain-shape.js?v=0.28';
+import {geometry as G,material as mat,addMesh as mesh} from './render-utils.js?v=0.29';
+import {groundTint,paintGround} from './surface-art.js?v=0.29';
+import {MARSHES,marshRadius,marshWaterY,terrainHeight,basinWaterY} from './terrain-shape.js?v=0.29';
 export function marshGeometry(p,shore=false,kind='jungle'){const pos=[],uv=[],colors=[],indices=[],n=48,rings=shore?7:1,level=basinWaterY(kind,p);if(!shore){pos.push(p.x,level,p.z);uv.push(.5,.5);}
  for(let ring=0;ring<rings;ring++)for(let i=0;i<=n;i++){const a=i/n*Math.PI*2,f=shore?.97+ring/(rings-1)*.86:1,r=marshRadius(a,p.seed)*f,x=p.x+Math.cos(a)*p.rx*r,z=p.z+Math.sin(a)*p.rz*r,y=shore?(ring?Math.max(f<1.25?level-.01:-Infinity,terrainHeight(kind,x,z)+.07):level-.012):level;pos.push(x,y,z);uv.push(shore?(x+130)/260:(x-p.x)/p.rx*.5+.5,shore?(z+430)/470:(z-p.z)/p.rz*.5+.5);if(shore){const c=groundTint(kind,x,z).lerp(new T.Color(kind==='snow'?.4:.14,kind==='snow'?.51:.17,kind==='snow'?.63:.10),Math.max(0,1-(f-.97)/.55)*.76);colors.push(c.r,c.g,c.b);}}
  if(shore)for(let ring=0;ring<rings-1;ring++)for(let i=0;i<n;i++){const a=ring*(n+1)+i,b=a+n+1;indices.push(a,a+1,b,a+1,b+1,b);}else for(let i=0;i<n;i++)indices.push(0,i+2,i+1);const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));if(shore)g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();return g;}

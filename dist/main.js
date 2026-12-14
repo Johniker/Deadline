@@ -1,9 +1,9 @@
-import {Game,weaponName,weaponProfile} from './core.js?v=0.28';
-import {GameScene} from './scene.js?v=0.28';
-import {AudioEngine,crowdProfile} from './audio.js?v=0.28';
-import {storage,watchVisibility} from './platform.js?v=0.28';
-import {biomeForWave} from './biomes.js?v=0.28';
-import {BOSSES} from './bosses.js?v=0.28';
+import {Game,weaponName,weaponProfile} from './core.js?v=0.29';
+import {GameScene} from './scene.js?v=0.29';
+import {AudioEngine,crowdProfile} from './audio.js?v=0.29';
+import {storage,watchVisibility} from './platform.js?v=0.29';
+import {biomeForWave} from './biomes.js?v=0.29';
+import {BOSSES} from './bosses.js?v=0.29';
 const $=id=>document.getElementById(id);
 const icons={
   sound:'<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
@@ -39,7 +39,7 @@ const game=new Game({onEvent:e=>{
   if(e.type==='boss')announce(e.name, 'БОСС ПРИБЛИЖАЕТСЯ');
   if(e.type==='rush')announce('НАТИСК!', 'ПРИКРОЙ ФЛАНГИ');
   if(e.type==='journeyStart')announce('ВПЕРЁД, ОТРЯД!','ПЕРЕБЕЖКА ЧЕРЕЗ РУБЕЖ');if(e.type==='journeyEnd')announce(biomeForWave(e.wave).name.toUpperCase(),'НОВАЯ ЛОКАЦИЯ · ВОЛНА '+e.wave);
-  if(e.type==='bossDefeated')announce(e.clearing?'ДОБЕЙ ОСТАВШИХСЯ':`ВОЛНА ${e.wave}`, 'БОСС ПОВЕРЖЕН!');
+  if(e.type==='bossDefeated'&&!e.finalBoss)announce(`ВОЛНА ${e.wave}`, 'БОСС ПОВЕРЖЕН!');
   if(e.type==='hurt'&&e.lost)toast(`−${e.lost} ${e.lost===1?'боец':'бойцов'}`,true);
   if(e.type==='pickup')toast(e.text);
   if(e.type==='weaponChanged')toast(e.text);

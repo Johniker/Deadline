@@ -1,9 +1,9 @@
 import * as T from './vendor/three.module.js';
-import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.28';
-import {bossForWave} from './bosses.js?v=0.28';
-import {RecruitArrivals} from './action-art.js?v=0.28';
-import {TRACK} from './track.js?v=0.28';
-import {routePose} from './journey.js?v=0.28';
+import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.29';
+import {bossForWave} from './bosses.js?v=0.29';
+import {RecruitArrivals} from './action-art.js?v=0.29';
+import {TRACK} from './track.js?v=0.29';
+import {routePose} from './journey.js?v=0.29';
 
 export class CharacterStage{
   constructor(scene,onProgress){
@@ -24,7 +24,7 @@ export class CharacterStage{
   event(e){
     this.arrivals.event(e);
     if(e.type==='start'){this.corpses=[];this.dyingBoss=null;this.currentBoss=null;this.attackTime=0;for(const d of this.drops.values())d.removeFromParent();this.drops.clear();}
-    if(e.type==='kill'&&e.kind!=='boss')this.corpses.push({...e,model:this.kind(e),age:0});
+    if(e.type==='routed'||(e.type==='kill'&&e.kind!=='boss'))this.corpses.push({...e,model:this.kind(e),age:0});
     if(e.type==='warning')this.attackTime=this.attackDuration=e.delay||1.3;
     if(e.type==='kill'&&e.kind==='boss'&&this.currentBoss){const r=this.currentBoss.rig;r.play('Death',true);this.dyingBoss={rig:r,variant:this.currentBoss.variant,x:e.x,z:e.z,age:0};this.currentBoss=null;}
   }
@@ -50,7 +50,7 @@ export class CharacterStage{
       if(b.hit)rig.group.position.x+=Math.sin(t*110)*b.hit*.28;
     }else if(!this.dyingBoss)this.currentBoss=null;
     if(this.dyingBoss&&!gallery&&!menu){const d=this.dyingBoss;d.age=Math.max(d.age+dt,game.journey?.elapsed||0);d.rig.group.visible=d.age<2.3;d.rig.update(dt);d.rig.group.position.set(d.x,-Math.max(0,d.age-1.4)*3,d.z);d.rig.group.rotation.x=-Math.min(1,d.age/.8)*Math.PI/2;d.rig.group.rotation.z=Math.sin(d.x+1)*Math.min(.2,d.age*.2);if(d.age>2.3){d.rig.group.visible=false;this.dyingBoss=null;}}
-    const drops=gallery||game.journey?[]:game.weaponDrops||[],ids=new Set(drops.map(d=>d.id));for(const[id,g]of this.drops)if(!ids.has(id)){g.removeFromParent();g.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose();}});this.drops.delete(id);}
-    for(const d of drops){let g=this.drops.get(d.id);if(!g){g=this.weapon();this.scene.add(g);this.drops.set(d.id,g);}const u=Math.min(1,d.age/1.15),fly=Math.max(0,(u-.48)/.52),ease=fly*fly*(3-2*fly);g.position.set(T.MathUtils.lerp(d.x,game.x,ease),1.2+Math.sin(u*Math.PI)*2.8,T.MathUtils.lerp(d.z,6,ease)-travel.combatOffset);g.rotation.set(u*Math.PI*.7,u*Math.PI*4,Math.sin(u*Math.PI)*.35);g.scale.setScalar(1-ease*.65);}
+    const drops=gallery?[]:game.weaponDrops||[],ids=new Set(drops.map(d=>d.id));for(const[id,g]of this.drops)if(!ids.has(id)){g.removeFromParent();g.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose();}});this.drops.delete(id);}
+    for(const d of drops){let g=this.drops.get(d.id);if(!g){g=this.weapon();this.scene.add(g);this.drops.set(d.id,g);}const u=Math.min(1,d.age/1.15),fly=Math.max(0,(u-.48)/.52),ease=fly*fly*(3-2*fly);g.position.set(T.MathUtils.lerp(d.x,T.MathUtils.lerp(game.x,0,travel.center),ease),1.2+Math.sin(u*Math.PI)*2.8,T.MathUtils.lerp(d.z-travel.combatOffset,6-travel.offset,ease));g.rotation.set(u*Math.PI*.7,u*Math.PI*4,Math.sin(u*Math.PI)*.35);g.scale.setScalar(1-ease*.65);}
   }
 }

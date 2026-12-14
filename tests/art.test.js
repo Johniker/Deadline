@@ -97,3 +97,73 @@ test('far scenery retains the water and banks that close holes in the ground',as
     }
   }
 });
+
+test('winter lodge stays in its clearing and reuses the architecture maps without extra lights',async()=>{
+  const {buildChalet,snowMantle}=await import('../dist/architecture.js');
+  const {LODGE}=await import('../dist/landmark-layout.js');
+  const roof=snowMantle();
+  assert.ok(roof.index.count/3<2000);
+  for(const a of Object.values(roof.attributes))assert.ok(a.array.every(Number.isFinite));
+  const group=new T.Group(),maps={wood:new T.Texture(),stone:new T.Texture(),slate:new T.Texture()};
+  buildChalet(group,maps);
+  group.rotation.y=.115;
+  group.updateMatrixWorld(true);
+  const used=new Set(),point=new T.Vector3();
+  let triangles=0;
+  group.traverse(o=>{
+    assert.ok(!o.isLight);
+    if(!o.isMesh)return;
+    if(o.material.map&&!o.material.map.isDataTexture)used.add(o.material.map);
+    const p=o.geometry.attributes.position;
+    triangles+=(o.geometry.index?.count??p.count)/3;
+    for(let i=0;i<p.count;i++){
+      point.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);
+      assert.ok(Math.hypot(point.x/LODGE.rx,point.z/LODGE.rz)<1);
+    }
+  });
+  assert.deepEqual(used,new Set(Object.values(maps)));
+  assert.ok(triangles<16000);
+});
+
+test('the lodge entrance is in frame on arrival in portrait, outside the playable lanes',async()=>{
+  const {LODGE}=await import('../dist/landmark-layout.js');
+  const {regionRoute}=await import('../dist/region-route.js');
+  const {baseTerrainHeight}=await import('../dist/terrain-shape.js');
+  const camera=new T.PerspectiveCamera(54,390/844,.75,650);
+  camera.position.set(0,22,30);camera.lookAt(0,0,-15);camera.updateMatrixWorld();
+  const z=LODGE.z+regionRoute(7)[0].offset;
+  const door=new T.Vector3(LODGE.x,baseTerrainHeight('snow',LODGE.x,LODGE.z)+2,z+3.4).project(camera);
+  assert.ok(door.x>-.95&&door.x<-.5&&Math.abs(door.y)<1);
+  assert.ok(Math.abs(LODGE.x)-LODGE.rx*1.3>8.5);
+});
+
+test('paving and terrain blends use the same local tile coordinates in both directions',async()=>{
+  const {RegionBlend,pavingSlab,BLEND_HALF}=await import('../dist/region-blend.js');
+  const stone=new T.Texture(),blend=new RegionBlend(new T.Group(),()=>new T.Texture());
+  const atlas=readFileSync(new URL('../dist/assets/models/architecture-atlas-v29.png',import.meta.url));
+  assert.equal(atlas.readUInt32BE(0),0x89504e47);
+  assert.equal(atlas.readUInt32BE(16),atlas.readUInt32BE(20));
+  assert.ok(atlas.readUInt32BE(16)>=1024);
+  blend.cityStone=stone;
+  for(const first of [true,false]){
+    blend.update(first?'city':'jungle',first?'desert':'city',-84,0,-42);
+    assert.equal(first?blend.mesh.material.map:blend.uniforms.blendMapB.value,stone);
+    assert.deepEqual(blend.uniforms.warpMask.value.toArray(),first?[0,1]:[1,0]);
+    const g=blend.mesh.geometry,p=g.attributes.position,uv=g.attributes[first?'uv':'blendUvB'];
+    const z=-84+(first?1:-1)*BLEND_HALF;
+    let checked=0;
+    for(let i=0;i<p.count;i++)if(p.getZ(i)===z){
+      assert.ok(Math.abs(uv.getX(i)-p.getX(i)/5)<1e-5);
+      assert.ok(Math.abs(uv.getY(i)+(z+(first?0:42))/5)<1e-5);
+      checked++;
+    }
+    assert.ok(checked>2);
+  }
+  for(const [w,d,z] of [[6,420,-185],[330,500,-90]]){
+    const {position,uv}=pavingSlab(w,d,z).attributes;
+    for(let i=0;i<position.count;i++){
+      assert.ok(Math.abs(uv.getX(i)-position.getX(i)*w/5)<1e-5);
+      assert.ok(Math.abs(uv.getY(i)+(position.getZ(i)*d+z)/5)<1e-5);
+    }
+  }
+});

@@ -1,5 +1,5 @@
-import {landmarkPlantings} from './landmark-layout.js?v=0.28';
-import {avoidFeatures} from './terrain-shape.js?v=0.28';
+import {landmarkPlantings} from './landmark-layout.js?v=0.29';
+import {avoidFeatures} from './terrain-shape.js?v=0.29';
 const random=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
 // Composition is a sequence of irregular islands and open clearings, rather than a border row.
 export function natureLayout(kind){

@@ -3,17 +3,58 @@ const shot=()=>({damage:1e9,remaining:1,hitIds:new Set()});
 function setup(wave=3){const events=[],g=new Game({random:()=>.5,onEvent:e=>events.push(e)});g.start();g.enemies=[];g.targets=[];g.wave=wave;g.marchDistance=60;g.walkDistance=60;g.marchSpeed=.65;g.bossQueue=[g.makeBoss(wave+1,-115),g.makeBoss(wave+2,-155),g.makeBoss(wave+3,-195)];g.spawnBoss(g.makeBoss(wave,-15));g.spawnEnemy(0,-95,'normal',wave+1);g.spawnTarget('squad',-90);g.spawnTarget('speed',-130);return{g,events};}
 const defeat=g=>g.damageEntity(g.boss,shot());const state=g=>({time:g.time,spawn:g.spawnTimer,fire:g.fireTimer,nextBoss:g.nextBossAt,hp:g.hp,squad:g.squad,damage:g.damage,interval:g.fireInterval,score:g.score,x:g.x,enemies:g.enemies.map(e=>[e.id,e.z,e.hp]),targets:g.targets.map(t=>[t.id,t.z,t.hp]),bosses:g.bossQueue.map(b=>[b.id,b.z,b.hp])});
 test('only the final boss of each three-wave world can start a journey',()=>{for(const wave of [1,2,3,4,5,6,9,12]){const{g,events}=setup(wave);defeat(g);assert.equal(!!g.journey,wave%3===0);assert.equal(events.filter(e=>e.type==='journeyStart').length,wave%3===0?1:0);if(g.journey){assert.equal(g.journey.fromWave,wave);assert.equal(g.journey.toWave,wave+1);assert.notEqual(biomeForWave(wave),biomeForWave(wave+1));}}});
-test('boss death keeps the old world active until its last nearby monster dies',()=>{const{g,events}=setup(),last=g.spawnEnemy(0,-8,'normal',3);defeat(g);assert.equal(g.wave,3);assert.ok(g.worldExit);assert.equal(g.journey,null);assert.equal(events.filter(e=>e.type==='journeyStart').length,0);g.damageEntity(last,shot());assert.equal(g.wave,4);assert.equal(g.worldExit,null);assert.ok(g.journey);assert.equal(g.enemies.includes(last),false);assert.equal(events.filter(e=>e.type==='journeyStart').length,1);});
-test('clearing monsters before the boss also starts exactly one journey on the final boss hit',()=>{const{g,events}=setup(),last=g.spawnEnemy(0,-8,'normal',3);g.damageEntity(last,shot());assert.equal(g.journey,null);defeat(g);assert.ok(g.journey);g.tryJourney();assert.equal(events.filter(e=>e.type==='journeyStart').length,1);});
-test('cleanup is finite and holds the future convoy without removing it or spawning replacements',()=>{const{g}=setup(),last=g.spawnEnemy(0,-20,'normal',3),far=g.spawnEnemy(1,-135,'normal',2);defeat(g);g.fireTimer=Infinity;const future=g.enemies.filter(e=>e!==last).map(e=>[e.id,e.z,e.hp]),bosses=g.bossQueue.map(b=>[b.id,b.z,b.hp]);for(let i=0;i<80;i++)g.step(.05);assert.equal(g.wave,3);assert.ok(last.z>-20);assert.deepEqual(g.enemies.filter(e=>e!==last).map(e=>[e.id,e.z,e.hp]),future);assert.deepEqual(g.bossQueue.map(b=>[b.id,b.z,b.hp]),bosses);g.damageEntity(last,shot());assert.ok(g.journey);assert.ok(g.enemies.includes(far));});
+test('final blow and sprint happen on the same tick in all four worlds, even with a live escort',()=>{
+  for(const wave of [3,6,9,12,15]){
+    const {g,events}=setup(wave);
+    const escort=[g.spawnEnemy(0,-8,'normal',wave),g.spawnEnemy(1,-19,'brute',wave)];
+    const time=g.time, score=g.score, next=g.enemies[0];
+    defeat(g);
+    assert.equal(g.wave,wave+1);
+    assert.equal(g.time,time);
+    assert.equal(g.journey.fromWave,wave);
+    assert.equal(g.journey.elapsed,0);
+    assert.deepEqual(events.filter(e=>e.type==='routed').map(e=>e.id),escort.map(e=>e.id));
+    assert.deepEqual(g.enemies,[next]);
+    assert.equal(g.score,score+1000);
+    assert.equal(g.kills,0);
+    assert.equal(events.filter(e=>e.type==='journeyStart').length,1);
+    g.step(1/60);
+    assert.ok(g.journey.elapsed>0);
+    assert.equal(g.time,time);
+  }
+});
+test('clearing monsters before the boss also starts exactly one journey on the final boss hit',()=>{const{g,events}=setup(),last=g.spawnEnemy(0,-8,'normal',3);g.damageEntity(last,shot());assert.equal(g.journey,null);defeat(g);assert.ok(g.journey);assert.equal(events.filter(e=>e.type==='journeyStart').length,1);});
+test('a lethal hit stops the rest of the volley and leaves distant enemies and pickups intact',()=>{
+  const {g,events}=setup(),far=g.spawnEnemy(1,-135,'normal',2);
+  const target=g.spawnTarget('squad',-15);
+  g.bullets=[0,-4.2].map(x=>({...shot(),x,z:-14,speed:30}));
+  g.fireTimer=Infinity;
+  g.step(.05);
+  assert.ok(g.journey);
+  assert.equal(g.bullets.length,0);
+  assert.equal(target.hp,target.maxHp);
+  assert.equal(g.squad,1);
+  assert.ok(g.enemies.includes(far));
+  assert.equal(events.filter(e=>e.type==='journeyStart').length,1);
+});
 test('the road journey preserves health, upgrades, future entities and combat timers while running',()=>{const{g}=setup();defeat(g);const before=state(g);for(let i=0;i<120;i++)g.step(.05);assert.ok(g.journey);assert.deepEqual(state(g),before);assert.ok(g.travelTime>5.9);});
 test('arrival preserves future bodies, scenery and exact marker phase with a fractional march distance',()=>{const{g,events}=setup();g.marchDistance=60.37;g.worldOffset=2.19;defeat(g);const before=state(g),journey=g.journey,start=routePose(g),duration=journey.duration;while(g.journey)g.step(.05);const after=state(g),arrived=routePose(g);for(const key of ['enemies','targets','bosses']){assert.equal(after[key].length,before[key].length);for(let i=0;i<after[key].length;i++){const[id,z,hp]=before[key][i];assert.deepEqual(after[key][i],[id,z+journey.distance,hp]);const previousScreenZ=(z-start.combatOffset)-(30-journey.fromDistance-journey.distance),newScreenZ=(after[key][i][1]-arrived.combatOffset)-(30-arrived.offset);assert.ok(Math.abs(previousScreenZ-newScreenZ)<1e-10);}}for(const key of ['time','hp','squad','damage','interval','score','nextBoss','fire'])assert.equal(after[key],before[key]);assert.equal(journey.rebase%7,0);assert.ok(g.worldOffset>=0&&g.worldOffset<7);const treeZ=-130;assert.ok(Math.abs((treeZ-(30-journey.fromDistance-journey.distance))-((treeZ+journey.rebase)-(30-arrived.offset)))<1e-10);assert.equal(events.filter(e=>e.type==='journeyEnd').length,1);assert.ok(Math.abs(g.travelTime-duration)<1e-6);g.step(.05);assert.ok(g.time>before.time);});
-test('pause freezes the run and reset also clears a pending world cleanup',()=>{const{g}=setup();defeat(g);g.step(.05);const journey=g.journey,elapsed=journey.elapsed;g.pause();for(let i=0;i<50;i++)g.step(.05);assert.equal(journey.elapsed,elapsed);g.resume();g.step(.05);assert.ok(journey.elapsed>elapsed);g.start();assert.equal(g.journey,null);assert.equal(g.worldExit,null);assert.equal(g.travelTime,0);});
+test('pause freezes the run and reset clears it',()=>{const{g}=setup();defeat(g);g.step(.05);const journey=g.journey,elapsed=journey.elapsed;g.pause();for(let i=0;i<50;i++)g.step(.05);assert.equal(journey.elapsed,elapsed);g.resume();g.step(.05);assert.ok(journey.elapsed>elapsed);g.start();assert.equal(g.journey,null);assert.equal(g.travelTime,0);});
 test('the same destination is visible from wave one and approaches only as the squad marches',()=>{let gap=Infinity;for(const wave of [1,2,3]){const march=(wave-1)*23,pose=routePose({mode:'playing',wave,marchDistance:march,worldOffset:0});assert.equal(pose.boundary,JOURNEY.boundary);assert.equal(pose.destinationOffset,JOURNEY.boundary-JOURNEY.regionAnchor);const distanceToGate=7-pose.offset-pose.boundary;assert.ok(distanceToGate<gap);gap=distanceToGate;}});
 test('the scenery and future mobs approach only through the same monotonic squad-camera movement',()=>{const j=makeJourney(3,60);let previous=0;for(let i=0;i<=680;i++){j.elapsed=j.duration*i/680;const pose=journeyPose(j);assert.ok(pose.distance>=previous-1e-8);assert.ok((pose.distance-previous)/(j.duration/680)<10);assert.ok(Object.values(pose).every(Number.isFinite));assert.equal(pose.boundary,JOURNEY.boundary);assert.equal(pose.destinationOffset,approachPose(60).destinationOffset);const cameraZ=30-pose.distance;assert.ok(Math.abs((pose.boundary-cameraZ)-(-95-cameraZ)-(pose.boundary+95))<1e-10);previous=pose.distance;}assert.equal(previous,j.distance);assert.ok(7-journeyPose(j).offset<JOURNEY.boundary);});
 test('even an immediate boss kill has no scenery-only lead-in before the squad runs',()=>{const j=makeJourney(3);assert.equal(j.duration,JOURNEY.duration*JOURNEY.landing/JOURNEY.distance);assert.equal(journeyPose(j).boundary,approachPose(60).boundary);j.elapsed=.05;assert.ok(journeyPose(j).run>0);assert.ok(journeyPose(j).distance>0);});
 test('arrival restores camera composition and exact road-marker phase',()=>{const j=makeJourney(3);j.elapsed=j.duration;const pose=journeyPose(j);assert.equal(pose.center,0);assert.ok(pose.cameraArc<1e-10);assert.ok(pose.cameraDip<1e-10);assert.ok(pose.lookY<1e-10);assert.equal(JOURNEY.distance%7,0);assert.equal(pose.locationBlend,1);});
-test('a pending weapon pickup completes once before departure rather than disappearing in transit',()=>{const{g,events}=setup();g.weaponDrops.push({id:9001,kind:'weapon',x:4,z:-2,age:1.05});defeat(g);assert.equal(g.journey,null);g.step(.05);g.step(.05);g.step(.05);assert.ok(g.journey);assert.equal(g.weaponLevel,1);assert.equal(events.filter(e=>e.type==='pickup'&&e.kind==='weapon').length,1);});
+test('a pending pickup finishes exactly once in motion and never delays departure',()=>{
+  const {g,events}=setup();
+  g.weaponDrops.push({id:9001,kind:'weapon',x:4,z:-2,age:1.05});
+  defeat(g);
+  assert.ok(g.journey);
+  g.pause();g.step(.05);assert.equal(g.weaponDrops[0].age,1.05);
+  g.resume();for(let i=0;i<5;i++)g.step(.05);
+  assert.equal(g.weaponLevel,1);
+  assert.equal(g.weaponDrops.length,0);
+  assert.equal(events.filter(e=>e.type==='pickup'&&e.kind==='weapon').length,1);
+});
 test('the third boss reserves a real road stretch for running and the future horde never enters it',()=>{const g=new Game({random:()=>.5});g.start();const third=g.bossQueue[2],fourth=g.bossQueue[3];assert.equal(third.z-fourth.z,bossGap(3));assert.ok(g.enemies.filter(e=>e.wave===4).every(e=>e.z<=third.z-JOURNEY.distance-3));g.wave=3;g.spawnBoss(third);g.bossQueue=[fourth];g.fireTimer=g.spawnTimer=g.leftTimer=g.rightTimer=Infinity;g.boss.attack=Infinity;g.enemies=g.enemies.filter(e=>e.wave===4);for(let i=0;i<100;i++){g.step(.05);assert.ok(g.enemies.every(e=>e.z<=g.boss.z-JOURNEY.distance-3));}});
 
 test('combat march advances slowly on every wave while pause freezes both route and walking clock',()=>{const g=new Game();g.start();g.enemies=[];g.targets=[];g.bossQueue=[];g.nextBossAt=g.spawnTimer=g.leftTimer=g.rightTimer=g.fireTimer=Infinity;for(const wave of [1,2,3]){g.wave=wave;const start=g.marchDistance;for(let i=0;i<120;i++){const before=g.marchDistance;g.step(.05);assert.ok(g.marchDistance>before);assert.ok(g.marchDistance-before<.05);assert.ok(7-routePose(g).offset>routePose(g).boundary);}assert.ok(g.marchDistance>start+3);}g.pause();const position=g.marchDistance,clock=g.walkDistance;for(let i=0;i<40;i++)g.step(.05);assert.equal(g.marchDistance,position);assert.equal(g.walkDistance,clock);g.resume();g.step(.05);assert.ok(g.marchDistance>position);});
@@ -39,3 +80,41 @@ test('rock outcrops remain closed and fully outside the blended ground strip',()
 
 
 test('distant detail retains terrain and tree silhouettes and restores small props when approaching',async()=>{const {setRegionDetail}=await import('../dist/region-culling.js'),group=new T.Group(),small=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial(),1),big=new T.InstancedMesh(new T.BoxGeometry(5,12,4),new T.MeshBasicMaterial(),1);small.setMatrixAt(0,new T.Matrix4());big.setMatrixAt(0,new T.Matrix4());group.add(small,big);setRegionDetail(group,true);assert.equal(small.visible,false);assert.equal(big.visible,true);setRegionDetail(group,false);assert.equal(small.visible,true);assert.equal(big.visible,true);});
+
+test('a full run through the first twelve waves preserves the next horde at each boss handoff',()=>{
+  const g=new Game({random:seeded(7)}),control=createTacticalController(),crossed=[];
+  let decision=0,frame=0,lastBossFrame=-1,waiting=[];
+  g.start();
+  g.onEvent=e=>{
+    if(e.type==='kill'&&e.kind==='boss'&&g.wave%3===0){
+      lastBossFrame=frame;
+      waiting=g.enemies.filter(m=>m.wave>g.wave&&!m.dead).map(m=>m.id);
+    }
+    if(e.type==='journeyStart'){
+      assert.equal(frame,lastBossFrame);
+      assert.ok(waiting.length);
+      const alive=new Set(g.enemies.map(m=>m.id));
+      for(const id of waiting)assert.ok(alive.has(id));
+      assert.ok(g.enemies.every(m=>m.z+g.journey.distance<=-13+1e-6));
+    }
+    if(e.type==='journeyEnd')crossed.push(e.wave-1);
+  };
+  while(g.mode==='playing'&&crossed.length<4&&frame++<600*60){
+    if(g.time>=decision){g.targetX=control(g);decision=g.time+.3;}
+    g.step(1/60);
+  }
+  assert.deepEqual(crossed,[3,6,9,12]);
+});
+
+test('a final splash resolves its hits once before the nearby escort falls',()=>{
+  const {g,events}=setup(9);
+  const close=g.spawnEnemy(.1,-15,'normal',9),escort=g.spawnEnemy(0,-11,'runner',9);
+  const boss=g.boss;
+  g.damageEntity(boss,{...shot(),kind:'rocket',x:0});
+  g.damageEntity(boss,shot());
+  assert.equal(g.kills,1);
+  assert.deepEqual(events.filter(e=>e.type==='kill').map(e=>e.id),[boss.id,close.id]);
+  assert.deepEqual(events.filter(e=>e.type==='routed').map(e=>e.id),[escort.id]);
+  assert.equal(events.filter(e=>e.type==='journeyStart').length,1);
+  assert.equal(g.journey.fromWave,9);
+});

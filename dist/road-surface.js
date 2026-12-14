@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {SEAM_GLSL} from './region-blend.js?v=0.28';
+import {SEAM_GLSL} from './region-blend.js?v=0.29';
 const kinds={city:0,desert:1,snow:2,jungle:3},rough={city:.5,desert:.86,snow:.78,jungle:.6};
 export function installRoadCoating(material){
  const u={roadCount:{value:1},roadWetness:{value:0},roadKinds:{value:new Float32Array(5)},roadEdges:{value:new Float32Array(4)},roadOrigins:{value:new Float32Array(5)},roadTints:{value:Array.from({length:5},()=>new T.Color())},roadRoughness:{value:new Float32Array(5).fill(.5)}};material.userData.roadCoating=u;

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {OASIS,FROZEN_POND,CLEARINGS} from './landmark-layout.js?v=0.28';
+import {OASIS,FROZEN_POND,CLEARINGS} from './landmark-layout.js?v=0.29';
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 export const MARSHES=Object.freeze([{x:-23,z:-82,rx:6.5,rz:9,seed:1},{x:25,z:-87,rx:7.5,rz:9,seed:2},{x:-30,z:-113,rx:8,rz:10,seed:3},{x:25,z:-123,rx:6.7,rz:10,seed:4},{x:-48,z:-98,rx:7.3,rz:10,seed:5}].map(Object.freeze));
 export function marshRadius(angle,seed){return 1+Math.sin(angle*3+seed)*.075+Math.cos(angle*5-seed)*.035;}

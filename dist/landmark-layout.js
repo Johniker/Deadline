@@ -1,7 +1,7 @@
 export const OASIS=Object.freeze({x:-24,z:-114,rx:7.8,rz:10,seed:17});
 export const FROZEN_POND=Object.freeze({x:25,z:-113,rx:7.5,rz:10,seed:23});
 export const CAMP=Object.freeze({kind:'desert',x:26,z:-110,rx:13,rz:18});
-export const LODGE=Object.freeze({kind:'snow',x:-21,z:-113,rx:9,rz:13});
+export const LODGE=Object.freeze({kind:'snow',x:-17.1,z:-138,rx:6.55,rz:13});
 export const CART=Object.freeze({kind:'desert',x:13.6,z:-134,rx:3.8,rz:6.5});
 export const SLEDS=Object.freeze([
   {kind:'snow',x:13.5,z:-98,rx:3.7,rz:4.7},
@@ -18,7 +18,7 @@ export function landmarkPlantings(kind) {
   ].map(([dx,dz,size],i)=>({type:'palm',x:OASIS.x+dx,z:OASIS.z+dz,seed:9300+i*13,size}));
   if(kind==='snow')return [
     [-16,-74,4.2],[-20,-78,6],[-22,-73,3.8],
-    [-29,-137,8.6],[-24,-139,7],[-16,-136,5.5],[-12,-132,3.2],
+    [-31,-130,8.6],[-25,-114,7],[-22,-111,5.5],[-18,-106,3.2],
     [18,-77,4.3],[15,-81,5.3],[19,-83,3.1],
     [14,-129,5.7],[20,-135,8.3],[29,-134,7.2],[32,-132,4.5]
   ].map(([x,z,size],i)=>({type:size<4?'sapling':'pine',x,z,seed:9800+i*17,size}));

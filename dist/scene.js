@@ -1,15 +1,15 @@
 import * as T from './vendor/three.module.js';
-import {routePose} from './journey.js?v=0.28';
-import {formation,weaponProfile} from './core.js?v=0.28';
-import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.28';
-import {CharacterStage} from './character-stage.js?v=0.28';
-import {installLighting,buildEnvironment} from './environment.js?v=0.28';
-import {PostFX} from './postfx.js?v=0.28';
-import {renderProfile,GRAPHICS_QUALITIES} from './render-quality.js?v=0.28';
-import {Weather} from './weather.js?v=0.28';
-import {biomeForWave} from './biomes.js?v=0.28';
-import {BossRocks} from './action-art.js?v=0.28';
-import {TRACK} from './track.js?v=0.28';
+import {routePose} from './journey.js?v=0.29';
+import {formation,weaponProfile} from './core.js?v=0.29';
+import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.29';
+import {CharacterStage} from './character-stage.js?v=0.29';
+import {installLighting,buildEnvironment} from './environment.js?v=0.29';
+import {PostFX} from './postfx.js?v=0.29';
+import {renderProfile,GRAPHICS_QUALITIES} from './render-quality.js?v=0.29';
+import {Weather} from './weather.js?v=0.29';
+import {biomeForWave} from './biomes.js?v=0.29';
+import {BossRocks} from './action-art.js?v=0.29';
+import {TRACK} from './track.js?v=0.29';
 
 const sharedGeometry=new Set(Object.values(G));
 function labelSprite(){

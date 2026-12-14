@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {stones} from './art-geometry.js?v=0.28';
+import {stones} from './art-geometry.js?v=0.29';
 const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>x*x*(3-2*x);
 export function recruitPose(p,age,duration=1.8,side=1){const u=clamp(age/duration),rest=1-ease(u);return{...p,x:p.x+side*2.2*rest,z:p.z+18*rest,joining:u<1,joinTime:age*1.35};}
 export class RecruitArrivals{

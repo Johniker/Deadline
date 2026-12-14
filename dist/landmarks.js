@@ -1,11 +1,12 @@
 import * as T from './vendor/three.module.js';
-import {geometry as G,material as mat,unlit,addMesh as mesh} from './render-utils.js?v=0.28';
-import {stones} from './art-geometry.js?v=0.28';
-import {OASIS,FROZEN_POND,CAMP,LODGE,CART,SLEDS} from './landmark-layout.js?v=0.28';
-import {terrainHeight,baseTerrainHeight,marshRadius,basinWaterY} from './terrain-shape.js?v=0.28';
-import {marshGeometry} from './wetlands.js?v=0.28';
-import {paintGround} from './surface-art.js?v=0.28';
-const wood=mat(0x76513a,{roughness:.88}),lightWood=mat(0xa98258,{roughness:.87}),iron=mat(0x465b64,{roughness:.65,metalness:.4}),snow=mat(0xd2deeb,{roughness:.94,metalness:0,vertexColors:true,side:T.DoubleSide}),red=mat(0x9e4e3d,{roughness:.94,vertexColors:true,side:T.DoubleSide}),canvas=mat(0xc8a275,{roughness:.96,vertexColors:true,side:T.DoubleSide}),ropeMat=mat(0x91754e,{roughness:1});
+import {geometry as G,material as mat,unlit,addMesh as mesh} from './render-utils.js?v=0.29';
+import {buildChalet} from './architecture.js?v=0.29';
+import {stones} from './art-geometry.js?v=0.29';
+import {OASIS,FROZEN_POND,CAMP,LODGE,CART,SLEDS} from './landmark-layout.js?v=0.29';
+import {terrainHeight,baseTerrainHeight,marshRadius,basinWaterY} from './terrain-shape.js?v=0.29';
+import {marshGeometry} from './wetlands.js?v=0.29';
+import {paintGround} from './surface-art.js?v=0.29';
+const wood=mat(0x76513a,{roughness:.88}),lightWood=mat(0xa98258,{roughness:.87}),iron=mat(0x465b64,{roughness:.65,metalness:.4}),red=mat(0x9e4e3d,{roughness:.94,vertexColors:true,side:T.DoubleSide}),canvas=mat(0xc8a275,{roughness:.96,vertexColors:true,side:T.DoubleSide}),ropeMat=mat(0x91754e,{roughness:1});
 export function clothRoof(w,h,d){const p=[],colors=[],uv=[],ix=[],nx=8,nz=8;for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){const u=i/nx*2-1,t=j/nz,x=u*w/2,y=.2+(1-Math.abs(u))*h-Math.sin(t*Math.PI)*Math.sin(Math.abs(u)*Math.PI)*.17,z=(t-.5)*d,v=.78+(1-Math.abs(u))*.2+(j%3===0?.025:0);p.push(x,y,z);colors.push(v,v*.98,v*.95);uv.push(i/nx,t);}for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i,b=a+nx+1;ix.push(a,b,a+1,a+1,b,b+1);}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ix);g.computeVertexNormals();return g;}
 function path(parent,points,r,material){return mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),8,r,4,false),material,parent);}
 function flag(parent,x,y,z,color,time){mesh(G.cylinder,wood,parent,x,y/2,z,.05,y,.05);const geo=new T.PlaneGeometry(1.7,.95,6,2),m=mat(color,{roughness:1,side:T.DoubleSide});m.onBeforeCompile=s=>{s.uniforms.flagTime=time;s.vertexShader='uniform float flagTime;\n'+s.vertexShader;s.vertexShader=s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.z+=sin(position.x*3.5+flagTime*2.7)*.12*(position.x+.85);');};m.customProgramCacheKey=()=> 'camp-flag-v1';mesh(geo,m,parent,x+.85,y-.65,z).castShadow=false;}
@@ -83,9 +84,16 @@ function oasisBanks(parent) {
     }
   }
 }
-function lodge(parent,c,time){const g=new T.Group(),level=baseTerrainHeight('snow',c.x,c.z);g.position.set(c.x,level,c.z);parent.add(g);mesh(G.round,wood,g,0,1.5,0,6.6,3,5.4);for(let i=0;i<9;i++)for(const side of [-1,1])mesh(G.round,lightWood,g,0,.3+i*.3,side*2.73,6.8,.18,.16);mesh(clothRoof(8,2.25,6.6),wood,g,0,2.7,0);mesh(clothRoof(8.15,2.25,6.8),snow,g,0,2.89,0);mesh(G.round,mat(0x4a4240),g,0,1.1,2.84,1.35,2.15,.12);for(const x of [-2.15,2.15]){mesh(G.round,wood,g,x,1.65,2.87,1.4,1.35,.17);mesh(G.box,unlit(0xffc777,{toneMapped:false}),g,x,1.65,2.97,1.1,1.05,.03);mesh(G.box,wood,g,x,1.65,3,.06,1.1,.04);mesh(G.box,wood,g,x,1.65,3,1.15,.06,.04);}mesh(G.round,mat(0x747c86),g,2.35,4.9,-1.2,.75,2,.75);mesh(G.round,mat(0xe0e6ec),g,2.35,5.95,-1.2,.95,.18,.95);mesh(G.round,mat(0xd3dfeb),g,0,.15,3.4,2.8,.3,1.2);for(let i=0;i<5;i++)mesh(G.cylinder,wood,g,-4.5+(i%2)*.5,.3+Math.floor(i/2)*.35,.3,.23,2.2,.23).rotation.x=Math.PI/2;flag(g,-5,4.6,3.4,0x597e9b,time);}
+function lodge(parent,c,time,surfaces){
+  const g=new T.Group();
+  g.position.set(c.x,baseTerrainHeight('snow',c.x,c.z),c.z);
+  g.rotation.y=.115;
+  parent.add(g);
+  buildChalet(g,surfaces);
+  flag(g,-5.7,4.6,4.4,0x597e9b,time);
+}
 function sledge(parent,{x,z},color){const g=new T.Group();g.position.set(x,terrainHeight('snow',x,z)+.1,z);g.rotation.y=.3;parent.add(g);for(const side of [-1,1])path(g,[[side*1.2,0,-1.7],[side*1.2,0,1.5],[side*1.2,.25,2],[side*1.2,.6,1.9]],.065,iron);mesh(G.round,wood,g,0,.35,0,2.65,.18,3.2);crate(g,-.65,.45,-.5,color,1.1);crate(g,.6,.45,.5,0x637b83,.9);mesh(G.round,mat(0xe0e6ed),g,-.65,1.58,-.5,1.15,.12,1.15);}
-export function buildLandmarks(parent,kind,time,map) {
+export function buildLandmarks(parent,kind,time,map,surfaces) {
   if(kind==='desert') {
     lake(parent,kind,OASIS,time,map);
     oasisBanks(parent);
@@ -108,7 +116,7 @@ export function buildLandmarks(parent,kind,time,map) {
   }
   if(kind==='snow') {
     lake(parent,kind,FROZEN_POND,time,map);
-    lodge(parent,LODGE,time);
+    lodge(parent,LODGE,time,surfaces);
     sledge(parent,SLEDS[0],0x9e554d);
     sledge(parent,SLEDS[1],0x5c7896);
   }

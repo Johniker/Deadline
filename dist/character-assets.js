@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.js';
 import {GLTFLoader} from './vendor/addons/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/addons/SkeletonUtils.js';
-import {BOSSES} from './bosses.js?v=0.28';
+import {BOSSES} from './bosses.js?v=0.29';
 
 const root=new URL('./assets/models/',import.meta.url);
 function smoothGroups(geometry){

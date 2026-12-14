@@ -1,15 +1,14 @@
 import * as T from './vendor/three.module.js';
-import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.28';
-import {cityBuildings} from './city-layout.js?v=0.28';
-import {architecture} from './art-geometry.js?v=0.28';
-import {routePose,JOURNEY} from './journey.js?v=0.28';
-import {BIOMES,biomeForWave} from './biomes.js?v=0.28';
-import {buildNature,enhanceCity,loadNatureAssets,naturalSurface,updateNature,natureDepth} from './nature.js?v=0.28';
-import {TRACK} from './track.js?v=0.28';
-import {cullRegion,setRegionDetail} from './region-culling.js?v=0.28';
-import {RegionBlend,BLEND_HALF} from './region-blend.js?v=0.28';
-import {regionRoute,trailingRegion} from './region-route.js?v=0.28';
-import {installRoadCoating,setRoadRoute} from './road-surface.js?v=0.28';
+import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.29';
+import {loadArchitecture,buildTown} from './architecture.js?v=0.29';
+import {routePose,JOURNEY} from './journey.js?v=0.29';
+import {BIOMES,biomeForWave} from './biomes.js?v=0.29';
+import {buildNature,enhanceCity,loadNatureAssets,naturalSurface,updateNature,natureDepth} from './nature.js?v=0.29';
+import {TRACK} from './track.js?v=0.29';
+import {cullRegion,setRegionDetail} from './region-culling.js?v=0.29';
+import {RegionBlend,BLEND_HALF,pavingSlab,CITY_FLOOR} from './region-blend.js?v=0.29';
+import {regionRoute,trailingRegion} from './region-route.js?v=0.29';
+import {installRoadCoating,setRoadRoute} from './road-surface.js?v=0.29';
 
 // The last queued segment enters through atmospheric perspective, outside the visible road.
 // This extra finite horizon closes the tail of exponential fog before a recycled segment can appear.
@@ -44,7 +43,7 @@ export function installLighting(scene,renderer,mobile){
   return{sun,hemi,rim,lamps,sky,environment};
 }
 
-function facadeTexture(){const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d'),img=ctx.createImageData(256,256);for(let y=0;y<256;y++)for(let x=0;x<256;x++){const broad=Math.sin(x*.033+Math.sin(y*.041))*.5+Math.cos(y*.052-x*.017)*.5,v=241-y*.06+broad*3+random(x+y*256)*2;img.data.set([v,v,v,255],(y*256+x)*4);}ctx.putImageData(img,0,0);const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;return map;}
+
 
 function car(parent,x,z,color,angle=0){
   const g=new T.Group();g.position.set(x,.04,z);g.rotation.y=angle;parent.add(g);
@@ -76,7 +75,7 @@ export function buildEnvironment(scene,onNatureProgress=()=>{},options={}){
   const city=new T.Group();world.add(city);const regionBlend=new RegionBlend(world,kind=>naturalSurface(kind));
   const roadMat=installRoadCoating(mat(0xc3cdd5,{...maps,normalScale:new T.Vector2(.24,.24),roughness:.64,metalness:.16,envMapIntensity:.5}));
   const road=mesh(G.box,roadMat,world,0,-.24,center,13.4,.48,length);road.castShadow=false;
-  const ground=mesh(G.box,mat(0x233640,{roughness:.9,metalness:.015}),world,0,-1.28,-90,330,1.8,500);ground.castShadow=false;
+  const ground=mesh(pavingSlab(330,500,-90),mat(0x233640,{roughness:.9,metalness:.015}),world,0,-1.28,-90,330,1.8,500);ground.castShadow=false;
   const concrete=mat(0x6a7d89,{roughness:.65}),curb=mat(0x405e6c,{roughness:.64}),paint=mat(0xc8c9b3,{roughness:.66,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
   for(let z=TRACK.roadStart;z<20;z+=7)for(const x of [-2.25,2.25]){const mark=mesh(G.box,paint,world,x,.012,z,.095,.016,2.5);mark.castShadow=false;}
   for(const x of [-6.25,6.25]){
@@ -92,28 +91,8 @@ export function buildEnvironment(scene,onNatureProgress=()=>{},options={}){
     const shape=new T.CircleGeometry(1,64),pos=shape.attributes.position;for(let j=1;j<pos.count;j++){const angle=Math.atan2(pos.getY(j),pos.getX(j)),f=.86+Math.sin(angle*3+i)*.08+Math.sin(angle*5+i*2)*.04;pos.setX(j,pos.getX(j)*f);pos.setY(j,pos.getY(j)*f);}shape.computeVertexNormals();
     const puddle=mesh(shape,puddleMat,city,(random(i+17)-.5)*10.4,.022,10-i*4.8,.4+random(i+22)*1.3,1.1+random(i+28)*2.1,1);puddle.rotation.x=-Math.PI/2;puddle.rotation.z=random(i+51)*3;puddle.castShadow=false;
   }
-  const wall=facadeTexture();const buildingMats=[0x29424f,0x384750,0x33394d,0x51474a].map(c=>mat(c,{roughness:.57,map:wall,bumpMap:wall,bumpScale:.006}));
-  const glass=mat(0x244757,{roughness:.24,metalness:.4}),frames=mat(0x304653,{metalness:.25,roughness:.55}),led=unlit(0xffd2a0,{toneMapped:false});
-  const buildingBodyMats=buildingMats.map(m=>{const c=m.clone();c.vertexColors=true;return c;});
-  const windowPositions=[];
-  for(const {i,side,x,z,h,w,depth} of cityBuildings()){
-    const m=buildingBodyMats[i%4];
-    mesh(architecture.body,m,city,x,h/2-1.6,z,w/4,h/12,depth/6);
-    mesh(architecture.base,frames,city,x,-.95,z,w/4,1,depth/6);
-    mesh(architecture.cornice,concrete,city,x,h-1.42,z,w/4,1,depth/6);
-    if(h>12)mesh(architecture.cornice,concrete,city,x,h*.52-1.6,z,w/4,.55,depth/6);
-    for(let floor=1;floor<h/1.6;floor++)for(let col=0;col<Math.floor(w/1.15);col++){
-      const xx=x+(col-(Math.floor(w/1.15)-1)/2)*1.13,yy=floor*1.55-1.1,zz=z+depth/2+.032;
-      windowPositions.push({x:xx,y:yy,z:zz,lit:random(i*73+floor*7+col)>.70,color:i%3});
-    }
-    for(let j=0;j<Math.ceil(w/2);j++)mesh(G.box,frames,city,x+(j-(Math.ceil(w/2)-1)/2)*1.9,h/2-1.6,z+depth/2+.02,.09,h,.06);
-    if(i%3===0){mesh(G.round,frames,city,x,h-.75,z,1.5,1.15,1.3);mesh(G.cylinder,concrete,city,x+w*.25,h-.3,z-depth*.23,.45,2.1,.45);}
-    if(i%5===0)mesh(G.round,mat(0x566d77),city,x-w*.4,h+.65,z+depth*.1,.13,4.3,.13);
-  }
-  const sills=instances(G.box,concrete,windowPositions.length,city,1,false);let si=0;
-  for(const p of windowPositions)set(sills,si++,p.x,p.y-.5,p.z+.05,.9,.09,.19);sills.count=si;
-  const windows=instances(G.box,glass,windowPositions.length,city,1,false),litWindows=instances(G.box,led,windowPositions.length,city,1,false);let wi=0,li=0;
-  for(const p of windowPositions){const target=p.lit?litWindows:windows,j=p.lit?li++:wi++;set(target,j,p.x,p.y,p.z,.72,.93,.055);if(p.lit)target.setColorAt(j,new T.Color(p.color===0?0xffd6a1:p.color===1?0xa8d8ec:0xffbb86).multiplyScalar(1.35));}windows.count=wi;litWindows.count=li;
+  const frames=mat(0x304653,{metalness:.25,roughness:.55});
+  const rubble=[0x29424f,0x384750,0x33394d,0x51474a].map(c=>mat(c,{roughness:.88}));
   const metal=mat(0x7b8d95,{metalness:.75,roughness:.3}),bulb=unlit(0xffd2a0,{toneMapped:false});
   for(const side of [-1,1])for(let i=0;i<14;i++){
     const z=11-i*18,g=new T.Group();g.position.set(side*7.7,0,z);city.add(g);
@@ -129,11 +108,14 @@ export function buildEnvironment(scene,onNatureProgress=()=>{},options={}){
   for(let i=0;i<25;i++){
     const side=i%2?1:-1,x=side*(7.2+random(i+13)*2),z=12-i*4.2;
     if(i%3===0){const cone=mesh(G.cone,mat(0xc78246),city,x,.32,z,.23,.62,.23);mesh(G.round,mat(0xc2b895),city,x,.34,z,.27,.12,.27);mesh(G.round,frames,city,x,.035,z,.5,.08,.5);}
-    else mesh(G.round,buildingMats[i%4],city,x,.15,z,.2+random(i+44)*.6,.3,.3+random(i+62)*.6).rotation.y=i;
+    else mesh(G.round,rubble[i%4],city,x,.15,z,.2+random(i+44)*.6,.3,.3+random(i+62)*.6).rotation.y=i;
   }
   const track=new T.Group();for(const child of [...world.children])if(child!==city&&child!==ground&&child!==road&&child!==regionBlend.mesh)track.add(child);world.add(track);batchWorld(track);
   const locations={city};for(const kind of ['desert','snow','jungle']){const group=new T.Group();world.add(group);group.visible=false;locations[kind]=group;}
-  const ready=loadNatureAssets(onNatureProgress).then(()=>{for(const g of Object.values(locations))g.position.z=0;enhanceCity(city);batchWorld(city,true);for(const kind of ['desert','snow','jungle']){buildNature(locations[kind],kind,options);batchWorld(locations[kind],true);}for(const [id,g]of Object.entries(locations)){cullRegion(g,null);const clone=g.clone(true);clone.visible=false;clone.traverse(o=>{delete o.userData.regionInstances;if(!o.material)return;const m=o.material,c=m.clone();c.onBeforeCompile=m.onBeforeCompile;c.customProgramCacheKey=m.customProgramCacheKey;o.material=c;if(o.customDepthMaterial){const d=o.customDepthMaterial,copy=d.clone();copy.onBeforeCompile=d.onBeforeCompile;copy.customProgramCacheKey=d.customProgramCacheKey;o.customDepthMaterial=copy;}});echoLocations[id]=clone;world.add(clone);}routeKey=null;});
+  const ready=Promise.all([loadNatureAssets(onNatureProgress),loadArchitecture(options.mobile)]).then(([,surfaces])=>{
+    for(const seam of [...blends,trailBlend])seam.cityStone=surfaces.stone;
+    for(const g of Object.values(locations))g.position.z=0;
+    buildTown(city,surfaces);enhanceCity(city,surfaces);batchWorld(city,true);for(const kind of ['desert','snow','jungle']){buildNature(locations[kind],kind,{...options,surfaces});batchWorld(locations[kind],true);}for(const [id,g]of Object.entries(locations)){cullRegion(g,null);const clone=g.clone(true);clone.visible=false;clone.traverse(o=>{delete o.userData.regionInstances;if(!o.material)return;const m=o.material,c=m.clone();c.onBeforeCompile=m.onBeforeCompile;c.customProgramCacheKey=m.customProgramCacheKey;o.material=c;if(o.customDepthMaterial){const d=o.customDepthMaterial,copy=d.clone();copy.onBeforeCompile=d.onBeforeCompile;copy.customProgramCacheKey=d.customProgramCacheKey;o.customDepthMaterial=copy;}});echoLocations[id]=clone;world.add(clone);}routeKey=null;});
   const motes=instances(G.sphere,unlit(0xd0dfde,{transparent:true,opacity:.25,depthWrite:false}),90,scene,1,false);
   const moteData=Array.from({length:90},(_,i)=>({x:Math.sin(i*17)*20,y:1+(i*7%12),z:-65+(i*13%80),s:.012+(i%3)*.008}));
   const gate=new T.Group();world.add(gate);gate.position.z=JOURNEY.boundary;gate.visible=false;const gateMetal=mat(0x415764,{roughness:.65,metalness:.45}),gateEdge=mat(0x9ca99e,{roughness:.6,metalness:.4});for(const side of [-1,1]){mesh(G.round,gateMetal,gate,side*7.3,3.35,0,.72,6.7,.8);mesh(G.round,gateEdge,gate,side*7.3,.28,0,1.3,.56,1.5);mesh(G.round,gateEdge,gate,side*7.3,5.4,.43,.84,.16,.08);}mesh(G.round,gateMetal,gate,0,6.7,0,15.2,.65,.82);for(const x of [-5.8,5.8])mesh(G.round,mat(0xe4c580,{emissive:0xd19b49,emissiveIntensity:.7}),gate,x,6.68,.46,1.2,.12,.07);const signCanvas=document.createElement('canvas');signCanvas.width=768;signCanvas.height=144;const signTexture=new T.CanvasTexture(signCanvas);signTexture.colorSpace=T.SRGBColorSpace;const sign=mesh(new T.PlaneGeometry(5.8,1.09),unlit(0xffffff,{map:signTexture}),gate,0,6.7,.435);sign.castShadow=false;
@@ -148,12 +130,20 @@ export function buildEnvironment(scene,onNatureProgress=()=>{},options={}){
   function planes(region,padding=0){const out=[];if(Number.isFinite(region.lower))out.push(new T.Plane(new T.Vector3(0,0,1),-region.lower-padding));if(Number.isFinite(region.upper))out.push(new T.Plane(new T.Vector3(0,0,-1),region.upper-padding));return out;}
   function clip(group,regular,surface){group.traverse(o=>{if(!o.material)return;for(const m of Array.isArray(o.material)?o.material:[o.material]){const next=m.userData.natureBounds||m.userData.rockSurface?null:o.userData.regionSurface||m.userData.terrainKind?surface:regular;const changed=(m.clippingPlanes?.length||0)!==(next?.length||0);m.clippingPlanes=next;m.clipShadows=true;if(changed)m.needsUpdate=true;}});}
   function shadow(group,enabled){group.traverse(o=>{if(!o.isMesh)return;if(o.userData.regionShadow===undefined)o.userData.regionShadow=o.castShadow;o.castShadow=enabled&&o.userData.regionShadow;});}
+  function setFloor(base,region,surface){
+    const cityFloor=region.biome.id==='city', map=cityFloor?regionBlend.cityStone||null:null;
+    base.position.y=cityFloor?-1.28:-4.25;
+    base.position.z=cityFloor?region.offset-90:-90;
+    base.material.color.setHex(map?CITY_FLOOR:region.biome.ground);
+    if(base.material.map!==map){base.material.map=map;base.material.needsUpdate=true;}
+    clip(base,surface,surface);
+  }
   function setRoute(wave,worldOffset){
    const key=Math.floor((Math.max(1,wave)-1)/3)+':'+worldOffset;if(key===routeKey)return;routeKey=key;plan=regionRoute(wave,worldOffset);trail=trailingRegion(wave,worldOffset);
    for(const g of [...Object.values(locations),...Object.values(echoLocations)])g.visible=false;
-   plan.forEach((r,i)=>{const group=i===4?echoLocations[r.biome.id]:locations[r.biome.id];if(!group)return;r.group=group;group.position.z=r.offset;group.visible=true;const regular=planes(r),surface=planes(r,BLEND_HALF);clip(group,regular,surface);cullRegion(group,regular);shadow(group,i<2);const base=grounds[i];base.visible=true;base.position.y=r.biome.id==='city'?-1.28:-4.25;base.material.color.setHex(r.biome.ground);clip(base,surface,surface);});
+   plan.forEach((r,i)=>{const group=i===4?echoLocations[r.biome.id]:locations[r.biome.id];if(!group)return;r.group=group;group.position.z=r.offset;group.visible=true;const regular=planes(r),surface=planes(r,BLEND_HALF);clip(group,regular,surface);cullRegion(group,regular);shadow(group,i<2);const base=grounds[i];base.visible=true;setFloor(base,r,surface);});
    for(let i=0;i<4;i++){const a=plan[i],b=plan[i+1];blends[i].update(a.biome.id,b.biome.id,a.lower,a.offset,b.offset);const g=gates[i];g.group.position.z=a.lower;gateName(b.biome.name,g.canvas,g.texture);}
-   if(trail){const group=echoLocations[trail.biome.id];if(group){trail.group=group;group.position.z=trail.offset;const regular=planes(trail),surface=planes(trail,BLEND_HALF);clip(group,regular,surface);cullRegion(group,regular);shadow(group,true);setRegionDetail(group,false);trailGround.position.y=trail.biome.id==='city'?-1.28:-4.25;trailGround.material.color.setHex(trail.biome.ground);clip(trailGround,surface,surface);trailBlend.update(trail.biome.id,plan[0].biome.id,trail.lower,trail.offset,plan[0].offset);}}
+   if(trail){const group=echoLocations[trail.biome.id];if(group){trail.group=group;group.position.z=trail.offset;const regular=planes(trail),surface=planes(trail,BLEND_HALF);clip(group,regular,surface);cullRegion(group,regular);shadow(group,true);setRegionDetail(group,false);setFloor(trailGround,trail,surface);trailBlend.update(trail.biome.id,plan[0].biome.id,trail.lower,trail.offset,plan[0].offset);}}
    setRoadRoute(roadMat,plan);
   }
   const controller={world,motes,moteData,ready,biome:'city',transition:0,travelling:false,anticipating:false,boundary:null,destinationOffset:0,regions:plan,setWetness(value){roadMat.userData.roadCoating.roadWetness.value=value;},reset(){routeKey=null;},update(wave,dt,lights,renderer,journey=null,game=null,visualTime=0){

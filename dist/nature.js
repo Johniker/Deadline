@@ -1,16 +1,17 @@
 import {GLTFLoader} from './vendor/addons/GLTFLoader.js';
 import * as T from './vendor/three.module.js';
-import {geometry as G,material as mat,addMesh as mesh} from './render-utils.js?v=0.28';
-import {createForestAsset} from './forest-art.js?v=0.28';
-import {terrainHeight,marshDistance,TERRAIN_X,basinsFor} from './terrain-shape.js?v=0.28';
-import {groundTint,paintGround,snowOnStone} from './surface-art.js?v=0.28';
-export {terrainHeight} from './terrain-shape.js?v=0.28';
-import {cityPlantings} from './city-layout.js?v=0.28';
-import {buildMarshes} from './wetlands.js?v=0.28';
-import {natureLayout} from './nature-layout.js?v=0.28';
-import {groundContact} from './landmark-layout.js?v=0.28';
-import {buildLandmarks} from './landmarks.js?v=0.28';
-import {stones} from './art-geometry.js?v=0.28';
+import {geometry as G,material as mat,addMesh as mesh} from './render-utils.js?v=0.29';
+import {createForestAsset} from './forest-art.js?v=0.29';
+import {terrainHeight,marshDistance,TERRAIN_X,basinsFor} from './terrain-shape.js?v=0.29';
+import {groundTint,paintGround,snowOnStone} from './surface-art.js?v=0.29';
+export {terrainHeight} from './terrain-shape.js?v=0.29';
+import {pavingSlab,CITY_WALK} from './region-blend.js?v=0.29';
+import {cityPlantings} from './city-layout.js?v=0.29';
+import {buildMarshes} from './wetlands.js?v=0.29';
+import {natureLayout} from './nature-layout.js?v=0.29';
+import {groundContact} from './landmark-layout.js?v=0.29';
+import {buildLandmarks} from './landmarks.js?v=0.29';
+import {stones} from './art-geometry.js?v=0.29';
 const random=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
 function leaf(feathered){const vertices=[],indices=[],uv=[];const n=12;for(let i=0;i<=n;i++){const t=i/n,w=Math.sin(Math.PI*t)**.7*(feathered?(i%2?.22:.36):.38),y=Math.sin(Math.PI*t)*.2-t*t*.3;vertices.push(t,y,-w,t,y+.025,0,t,y,w);uv.push(t,0,t,.5,t,1);if(i<n)for(let k=0;k<2;k++){const a=i*3+k;indices.push(a,a+3,a+1,a+1,a+3,a+4);}}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();return g;}
 const broadLeaf=leaf(true);
@@ -47,8 +48,8 @@ function undergrowth(parent,x,z,seed,size=1){const g=new T.Group();g.position.se
 
 const grassGeometry=(()=>{const p=[],colors=[];for(let i=0;i<15;i++){const a=i*2.39996,x=Math.cos(a)*random(i+11)*.4,z=Math.sin(a)*random(i+11)*.4,h=.28+random(i+51)*.46,dx=Math.cos(a),dz=Math.sin(a),w=.028+random(i+17)*.018;for(const [xx,yy,zz,t]of [[x-dz*w,0,z+dx*w,0],[x+dx*.13,h*.65,z+dz*.13,.65],[x+dz*w,0,z-dx*w,0],[x+dx*.13,h*.65,z+dz*.13,.65],[x+dx*.27,h,z+dz*.27,1],[x+dz*w,0,z-dx*w,0]]){p.push(xx,yy,zz);colors.push(.52+t*.48,.66+t*.34,.57+t*.43);}}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;})();
 const grassMaterials=[0x658e4a,0x82994b,0x4e8f65].map(c=>mat(c,{vertexColors:true,side:T.DoubleSide,roughness:.72}));
-export function buildNature(parent,kind,{mobile=false}={}){
- parent.userData.terrainKind=kind;terrain(parent,kind,!mobile);buildLandmarks(parent,kind,canopyTime,naturalSurface(kind));if(kind==='jungle')buildMarshes(parent,canopyTime,naturalSurface('jungle'));const sand=mat(0xe5b080,{vertexColors:true,roughness:.76,map:naturalSurface('rock'),bumpMap:mobile?null:naturalSurface('rock'),bumpScale:.09}),stone=mat(kind==='snow'?0xaebed3:0xafc2b9,{vertexColors:true,roughness:.74,map:naturalSurface('rock'),bumpMap:mobile?null:naturalSurface('rock'),bumpScale:.09}),cliff=mat(0x91aa9e,{vertexColors:true,roughness:.78,map:naturalSurface('rock'),bumpMap:mobile?null:naturalSurface('rock'),bumpScale:.12});for(const m of [sand,stone,cliff])m.userData.rockSurface=true;if(kind==='snow')snowOnStone(stone);
+export function buildNature(parent,kind,{mobile=false,surfaces}={}){
+ parent.userData.terrainKind=kind;terrain(parent,kind,!mobile);buildLandmarks(parent,kind,canopyTime,naturalSurface(kind),surfaces);if(kind==='jungle')buildMarshes(parent,canopyTime,naturalSurface('jungle'));const sand=mat(0xe5b080,{vertexColors:true,roughness:.76,map:naturalSurface('rock'),bumpMap:mobile?null:naturalSurface('rock'),bumpScale:.09}),stone=mat(kind==='snow'?0xaebed3:0xafc2b9,{vertexColors:true,roughness:.74,map:naturalSurface('rock'),bumpMap:mobile?null:naturalSurface('rock'),bumpScale:.09}),cliff=mat(0x91aa9e,{vertexColors:true,roughness:.78,map:naturalSurface('rock'),bumpMap:mobile?null:naturalSurface('rock'),bumpScale:.12});for(const m of [sand,stone,cliff])m.userData.rockSurface=true;if(kind==='snow')snowOnStone(stone);
  for(const p of natureLayout(kind)){
   const {x,z,seed,size}=p,y=terrainHeight(kind,x,z);
   if(p.type==='palm')palm(parent,x,z,size,seed);
@@ -61,9 +62,11 @@ export function buildNature(parent,kind,{mobile=false}={}){
  for(const side of [-1,1])for(let i=0;i<10;i++){const x=side*((kind==='jungle'?48:72)+random(i+side*73)*(kind==='jungle'?16:36)),z=-35-i*26,h=(kind==='desert'?9:kind==='snow'?15:12)+random(i+23)*7;mesh(stones[i%3],kind==='desert'?sand:kind==='snow'?stone:cliff,parent,x,terrainHeight(kind,x,z)+h*.14,z,12+random(i)*8,h*.6,14);const shelf=mesh(stones[(i+1)%3],kind==='desert'?sand:kind==='snow'?stone:cliff,parent,x-side*4,terrainHeight(kind,x-side*4,z+8)+h*.08,z+8,7,h*.28,9);shelf.rotation.y=.23+i*.3;}
 }
 
-export function enhanceCity(parent){
+export function enhanceCity(parent,surfaces){
  const plantings=cityPlantings();
  const concrete=mat(0x819490,{roughness:.9,metalness:.015}),soil=mat(0x303d37),glass=mat(0x274b5b,{metalness:.6,roughness:.2}),steel=mat(0x396b70,{metalness:.35,roughness:.4});
+ const paving=pavingSlab(6,420,-185);
+ const pavement=mat(CITY_WALK,{map:surfaces.stone,metalness:.015,roughness:.9});
  const lawn=mat(0x5c8557,{roughness:.82,map:naturalSurface('jungle')});for(const side of [-1,1])for(let i=0;i<14;i++){const z=10-i*16,x=side*(15+random(i+13)*7);mesh(G.round,lawn,parent,x,-.32,z,6,.22,8).castShadow=false;for(let j=0;j<4;j++){const clump=mesh(grassGeometry,grassMaterials[j%3],parent,x+(j%2-.5)*3,-.17,z+(Math.floor(j/2)-.5)*5,1.3,1,1.3);clump.castShadow=false;}}
- for(const side of [-1,1]){mesh(G.box,concrete,parent,side*10,-.1,-185,6,.45,420).userData.regionSurface=true;for(let i=0;i<18;i++){const z=15-i*12;if(i%3===0){const p=plantings.find(p=>p.side===side&&p.station===i);if(p){mesh(G.round,concrete,parent,p.x,.3,p.z,2.2,.6,3);mesh(G.box,soil,parent,p.x,.62,p.z,1.9,.05,2.7);jungleTree(parent,p.x,p.z,p.height,i);}}else{mesh(G.round,steel,parent,side*8.6,.75,z,1.4,.15,.48);mesh(G.round,steel,parent,side*8.6,.45,z+.3,1.4,.85,.1);for(const dx of [-.5,.5])mesh(G.box,steel,parent,side*8.6+dx,.35,z,.12,.7,.5);}if(i%4===0){mesh(G.box,steel,parent,side*11,1.4,z,3.2,2.8,1.8);mesh(G.box,glass,parent,side*11,1.65,z+1,2.7,1.7,.04);mesh(G.round,mat(0x6f9eaa,{emissive:0x244c66,emissiveIntensity:.5}),parent,side*11,3.03,z,3.6,.35,2.3);}}}
+ for(const side of [-1,1]){mesh(paving,pavement,parent,side*10,-.1,-185,6,.45,420).userData.regionSurface=true;for(let i=0;i<18;i++){const z=15-i*12;if(i%3===0){const p=plantings.find(p=>p.side===side&&p.station===i);if(p){mesh(G.round,concrete,parent,p.x,.3,p.z,2.2,.6,3);mesh(G.box,soil,parent,p.x,.62,p.z,1.9,.05,2.7);jungleTree(parent,p.x,p.z,p.height,i);}}else{mesh(G.round,steel,parent,side*8.6,.75,z,1.4,.15,.48);mesh(G.round,steel,parent,side*8.6,.45,z+.3,1.4,.85,.1);for(const dx of [-.5,.5])mesh(G.box,steel,parent,side*8.6+dx,.35,z,.12,.7,.5);}if(i%4===0){mesh(G.box,steel,parent,side*11,1.4,z,3.2,2.8,1.8);mesh(G.box,glass,parent,side*11,1.65,z+1,2.7,1.7,.04);mesh(G.round,mat(0x6f9eaa,{emissive:0x244c66,emissiveIntensity:.5}),parent,side*11,3.03,z,3.6,.35,2.3);}}}
 }
