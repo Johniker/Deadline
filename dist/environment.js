@@ -1,9 +1,9 @@
 import * as T from './vendor/three.module.js';
 import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.29';
-import {loadArchitecture,buildTown} from './architecture.js?v=0.29';
+import {loadArchitecture,buildTown} from './architecture.js?v=0.31';
 import {routePose,JOURNEY} from './journey.js?v=0.29';
 import {BIOMES,biomeForWave} from './biomes.js?v=0.29';
-import {buildNature,enhanceCity,loadNatureAssets,naturalSurface,updateNature,natureDepth} from './nature.js?v=0.29';
+import {buildNature,enhanceCity,loadNatureAssets,naturalSurface,updateNature,natureDepth} from './nature.js?v=0.31';
 import {TRACK} from './track.js?v=0.29';
 import {cullRegion,setRegionDetail} from './region-culling.js?v=0.29';
 import {RegionBlend,BLEND_HALF,pavingSlab,CITY_FLOOR} from './region-blend.js?v=0.29';
@@ -112,10 +112,44 @@ export function buildEnvironment(scene,onNatureProgress=()=>{},options={}){
   }
   const track=new T.Group();for(const child of [...world.children])if(child!==city&&child!==ground&&child!==road&&child!==regionBlend.mesh)track.add(child);world.add(track);batchWorld(track);
   const locations={city};for(const kind of ['desert','snow','jungle']){const group=new T.Group();world.add(group);group.visible=false;locations[kind]=group;}
-  const ready=Promise.all([loadNatureAssets(onNatureProgress),loadArchitecture(options.mobile)]).then(([,surfaces])=>{
+  const ready=Promise.all([
+    loadNatureAssets(p=>onNatureProgress(p*.5),options.mobile),
+    loadArchitecture(options.mobile)
+  ]).then(async ([,surfaces])=>{
     for(const seam of [...blends,trailBlend])seam.cityStone=surfaces.stone;
     for(const g of Object.values(locations))g.position.z=0;
-    buildTown(city,surfaces);enhanceCity(city,surfaces);batchWorld(city,true);for(const kind of ['desert','snow','jungle']){buildNature(locations[kind],kind,{...options,surfaces});batchWorld(locations[kind],true);}for(const [id,g]of Object.entries(locations)){cullRegion(g,null);const clone=g.clone(true);clone.visible=false;clone.traverse(o=>{delete o.userData.regionInstances;if(!o.material)return;const m=o.material,c=m.clone();c.onBeforeCompile=m.onBeforeCompile;c.customProgramCacheKey=m.customProgramCacheKey;o.material=c;if(o.customDepthMaterial){const d=o.customDepthMaterial,copy=d.clone();copy.onBeforeCompile=d.onBeforeCompile;copy.customProgramCacheKey=d.customProgramCacheKey;o.customDepthMaterial=copy;}});echoLocations[id]=clone;world.add(clone);}routeKey=null;});
+    const entries=Object.entries(locations);
+    for(const [index,[id,g]] of entries.entries()){
+      // Let the browser paint progress and handle settings between landscapes.
+      if(options.mobile)await new Promise(resolve=>requestAnimationFrame(resolve));
+      if(id==='city'){
+        buildTown(city,surfaces);
+        enhanceCity(city,surfaces);
+      }else buildNature(g,id,{...options,surfaces});
+      batchWorld(g,true);
+      // Clone before culling so Object3D.copy won't serialize the instance cache.
+      const clone=g.clone(true);
+      cullRegion(g,null);
+      clone.visible=false;
+      clone.traverse(o=>{
+        if(!o.material)return;
+        const m=o.material,c=m.clone();
+        c.onBeforeCompile=m.onBeforeCompile;
+        c.customProgramCacheKey=m.customProgramCacheKey;
+        o.material=c;
+        if(o.customDepthMaterial){
+          const d=o.customDepthMaterial,copy=d.clone();
+          copy.onBeforeCompile=d.onBeforeCompile;
+          copy.customProgramCacheKey=d.customProgramCacheKey;
+          o.customDepthMaterial=copy;
+        }
+      });
+      echoLocations[id]=clone;
+      world.add(clone);
+      onNatureProgress(.5+.5*(index+1)/entries.length);
+    }
+    routeKey=null;
+  });
   const motes=instances(G.sphere,unlit(0xd0dfde,{transparent:true,opacity:.25,depthWrite:false}),90,scene,1,false);
   const moteData=Array.from({length:90},(_,i)=>({x:Math.sin(i*17)*20,y:1+(i*7%12),z:-65+(i*13%80),s:.012+(i%3)*.008}));
   const gate=new T.Group();world.add(gate);gate.position.z=JOURNEY.boundary;gate.visible=false;const gateMetal=mat(0x415764,{roughness:.65,metalness:.45}),gateEdge=mat(0x9ca99e,{roughness:.6,metalness:.4});for(const side of [-1,1]){mesh(G.round,gateMetal,gate,side*7.3,3.35,0,.72,6.7,.8);mesh(G.round,gateEdge,gate,side*7.3,.28,0,1.3,.56,1.5);mesh(G.round,gateEdge,gate,side*7.3,5.4,.43,.84,.16,.08);}mesh(G.round,gateMetal,gate,0,6.7,0,15.2,.65,.82);for(const x of [-5.8,5.8])mesh(G.round,mat(0xe4c580,{emissive:0xd19b49,emissiveIntensity:.7}),gate,x,6.68,.46,1.2,.12,.07);const signCanvas=document.createElement('canvas');signCanvas.width=768;signCanvas.height=144;const signTexture=new T.CanvasTexture(signCanvas);signTexture.colorSpace=T.SRGBColorSpace;const sign=mesh(new T.PlaneGeometry(5.8,1.09),unlit(0xffffff,{map:signTexture}),gate,0,6.7,.435);sign.castShadow=false;

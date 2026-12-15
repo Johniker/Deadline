@@ -22,3 +22,5 @@ In v0.23, foliage-atlas-v23.png was generated specifically for DEADLANE using th
 In v0.24, terrain-atlas-v24.png and winter-boughs-v24.png were generated using the built-in OpenAI image_gen tool. Exact prompts, including the final winter edit, are in surfaces-v24.prompts.md. Terrain tiles are sampled through shared 512px GPU textures; winter sprays use an independent alpha atlas. Green foliage and the Mint palm are retained. Rocks use original sculpted geometry and runtime snow on upward-facing surfaces.
 
 In v0.29, architecture-atlas-v29.png was generated for DEADLANE with the built-in OpenAI image_gen tool. The original prompt is in architecture-atlas-v29.prompt.md. Stone, plaster, cedar and slate are shared by the city and the alpine lodge. Facades, window panes, the lodge and its snow cover are original procedural assets.
+
+In v0.31, mobile/ contains optimized versions of the same credited assets. Geometry was simplified, selected textures were resized and recompressed, and unused channels were removed for mobile rendering. The source credits and licenses above also apply to these copies.

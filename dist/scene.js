@@ -2,8 +2,8 @@ import * as T from './vendor/three.module.js';
 import {routePose} from './journey.js?v=0.29';
 import {formation,weaponProfile} from './core.js?v=0.29';
 import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.29';
-import {CharacterStage} from './character-stage.js?v=0.29';
-import {installLighting,buildEnvironment} from './environment.js?v=0.29';
+import {CharacterStage} from './character-stage.js?v=0.31';
+import {installLighting,buildEnvironment} from './environment.js?v=0.31';
 import {PostFX} from './postfx.js?v=0.29';
 import {renderProfile,GRAPHICS_QUALITIES} from './render-quality.js?v=0.29';
 import {Weather} from './weather.js?v=0.29';
@@ -24,7 +24,8 @@ function bossWarningTexture(){const c=document.createElement('canvas');c.width=1
 export class GameScene{
   constructor(canvas,onProgress=()=>{},options={}){
     this.canvas=canvas;this.options=options;this.quality=GRAPHICS_QUALITIES.includes(options.quality)?options.quality:'sharp';this.coarsePointer=window.matchMedia('(pointer:coarse)').matches;this.limitedShadows=this.coarsePointer||window.innerWidth<800||(navigator.deviceMemory&&navigator.deviceMemory<=4);
-    this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+    const lightAssets=this.limitedShadows||this.quality==='economy';
+    this.renderer=new T.WebGLRenderer({canvas,antialias:!lightAssets,alpha:false,powerPreference:'high-performance'});
     this.renderer.localClippingEnabled=true;
     this.renderer.outputColorSpace=T.SRGBColorSpace;
     this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.info.autoReset=false;
@@ -33,8 +34,8 @@ export class GameScene{
     this.targetModels=new Map();this.hazardModels=new Map();this.warningTexture=bossWarningTexture();this.particles=[];this.blastRings=[];
     this.farTargetPools=new Map();this.targetMatrix=new T.Matrix4();
     this.lighting=installLighting(this.scene,this.renderer,this.limitedShadows);
-    let natureProgress=0,characterProgress=0;const progress=()=>onProgress(characterProgress*.8+natureProgress*.2);const world=buildEnvironment(this.scene,p=>{natureProgress=p;progress();},{mobile:this.limitedShadows});this.environment=world;this.world=world.world;this.dust=world.motes;this.dustData=world.moteData;
-    this.characters=new CharacterStage(this.scene,p=>{characterProgress=p;progress();});this.ready=Promise.all([this.characters.ready,world.ready]).then(()=>{this.applyTextureFiltering();return this.characters;});
+    let natureProgress=0,characterProgress=0;const progress=()=>onProgress(characterProgress*.8+natureProgress*.2);const world=buildEnvironment(this.scene,p=>{natureProgress=p;progress();},{mobile:lightAssets});this.environment=world;this.world=world.world;this.dust=world.motes;this.dustData=world.moteData;
+    this.characters=new CharacterStage(this.scene,p=>{characterProgress=p;progress();},lightAssets);this.ready=Promise.all([this.characters.ready,world.ready]).then(()=>{this.applyTextureFiltering();return this.characters;});
     this.projectiles={};const colors={rifle:0xf9e6ba,machine:0xffcb70,plasma:0x72efff,rocket:0xff925c};
     for(const kind of Object.keys(colors)){
       const geo=kind==='plasma'?G.sphere:kind==='rocket'?G.cone:G.box;
@@ -47,7 +48,13 @@ export class GameScene{
     this.contactShadows=instances(new T.PlaneGeometry(1,1),unlit(0x12212a,{map:this.smokeTexture,transparent:true,opacity:.22,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}),512,this.scene,1,false);
     this.preview=Array.from({length:51},(_,i)=>({id:i+1,x:(i%3-1)*.92,z:-8-Math.floor(i/3)*1.62,phase:i,kind:i%19===0?'brute':i%13===0?'runner':'normal',hit:0}));
     this.post=new PostFX(this.renderer);this.resize();window.addEventListener('resize',()=>this.resize());
-    this.weather=new Weather(this.scene,this.limitedShadows);this.frameStats={cpuMs:0,triangles:0,calls:0};
+    this.weather=new Weather(this.scene,this.limitedShadows);this.setEffects(options);this.frameStats={cpuMs:0,triangles:0,calls:0};
+  }
+  setEffects({weather=true,shadows=!this.limitedShadows}={}){
+    this.weather.enabled=weather;
+    this.dust.visible=weather;
+    this.renderer.shadowMap.enabled=shadows;
+    this.lighting.sun.castShadow=shadows;
   }
   resize(){
     const w=window.innerWidth,h=window.innerHeight;this.width=w;this.height=h;this.mobile=w<800;
@@ -155,7 +162,7 @@ export class GameScene{
     const target=menu&&!this.mobile?-7.7:0;this.cameraX+=(target-this.cameraX)*Math.min(1,dt*4);this.shake=Math.max(0,this.shake-dt);const jitter=this.shake*(Math.random()-.5)*.4;
     const gallery=this.characters.galleryIndex!==null;
     if(gallery){this.camera.position.set(this.mobile?4:5,this.mobile?8:6.8,this.mobile?20:14);this.camera.lookAt(0,this.mobile?1.4:2.7,0);}else if(this.inspectionCamera){this.camera.position.copy(this.inspectionCamera.position);this.camera.lookAt(this.inspectionCamera.target);}else{this.camera.position.set(this.cameraX+jitter+travel.cameraArc,22-travel.cameraDip,30-travel.offset+travel.cameraLag);this.camera.lookAt(this.cameraX,travel.lookY,-15-travel.offset+travel.cameraLag*.2);}this.camera.updateMatrixWorld();
-    for(let i=0;i<this.dustData.length;i++){const d=this.dustData[i];set(this.dust,i,d.x+Math.sin(t*.2+i)*.3,d.y,((d.z+t*.35+70)%85)-65,d.s,d.s,d.s);}this.dust.count=this.dustData.length;this.dust.instanceMatrix.needsUpdate=true;
+    if(this.dust.visible){for(let i=0;i<this.dustData.length;i++){const d=this.dustData[i];set(this.dust,i,d.x+Math.sin(t*.2+i)*.3,d.y,((d.z+t*.35+70)%85)-65,d.s,d.s,d.s);}this.dust.count=this.dustData.length;this.dust.instanceMatrix.needsUpdate=true;}
     const weapon=weaponProfile(game.equippedLevel()).kind;this.recoil=Math.max(0,this.recoil-dt*10);
     this.movement=Math.min(1,Math.max(Math.abs(game.x-this.previousPlayerX)*5,this.movement-dt*3));this.previousPlayerX=game.x;
     const soldiers=this.characters.soldierPoses(formation(menu?1:Math.min(30,game.squad)).map(p=>({x:(menu?0:T.MathUtils.lerp(game.x,0,travel.center))+p.x,z:7+p.z-travel.offset,phase:t*13,moving:active&&this.movement>.03})),active?dt:0);

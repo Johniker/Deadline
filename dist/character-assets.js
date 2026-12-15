@@ -3,7 +3,7 @@ import {GLTFLoader} from './vendor/addons/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/addons/SkeletonUtils.js';
 import {BOSSES} from './bosses.js?v=0.29';
 
-const root=new URL('./assets/models/',import.meta.url);
+import {loadModel} from './model-loader.js?v=0.31';
 function smoothGroups(geometry){
   const p=geometry.attributes.position,groups=new Map();
   for(let i=0;i<p.count;i++){const key=[p.getX(i),p.getY(i),p.getZ(i)].map(n=>Math.round(n*100000)).join(',');if(!groups.has(key))groups.set(key,[]);groups.get(key).push(i);}
@@ -34,43 +34,93 @@ function poseSoldier(scene){
   }
   const gun=scene.getObjectByName('Held_Rifle');if(gun){gun.position.copy(origin).add(new T.Vector3(-.06,-.035,.52));gun.rotation.set(0,0,0);}scene.updateMatrixWorld(true);
 }
-export async function loadCharacterAssets(onProgress=()=>{}){
-  const files=['survivor','rifle','fire-rate',...BOSSES.map(b=>b.model)],loader=new GLTFLoader(),assets={};let done=0;
-  await Promise.all(files.map(async name=>{assets[name]=polish(await loader.loadAsync(new URL(name+'.glb',root).href));onProgress(++done/files.length*.6);}));
+export function initialCharacterNames(mobile){
+  const monsters=mobile?['overalls','runner','bloater','butcher']:BOSSES.map(b=>b.model);
+  return ['survivor','rifle','fire-rate',...monsters];
+}
+
+export async function loadCharacterAssets(onProgress=()=>{},mobile=false){
+  const files=initialCharacterNames(mobile),loader=new GLTFLoader(),assets={};
+  const pending=new Set(),retryAt=new Map();
+  let done=0;
+  async function load(name){
+    const asset=polish(await loadModel(loader,name,mobile));
+    if(BOSSES.some(b=>b.model===name)){
+      for(const clip of asset.animations)clip.name={'Zombie Idle':'Idle','Zombie Shamble':'Walk','Zombie Reach':'Run','Zombie Drag':'Drag','Zombie Attack':'Attack'}[clip.name]||clip.name;
+    }
+    assets[name]=asset;
+  }
+  function requestModel(name){
+    if(assets[name]||pending.has(name)||retryAt.get(name)>performance.now())return;
+    pending.add(name);
+    load(name).catch(error=>{
+      retryAt.set(name,performance.now()+30000);
+      console.warn('Model temporarily unavailable:',name,error);
+    }).finally(()=>pending.delete(name));
+  }
+  await Promise.all(files.map(async name=>{
+    try{await load(name);}
+    catch(error){
+      if(!BOSSES.some(b=>b.model===name))throw error;
+      console.warn('Using alternate monster:',name,error);
+    }
+    onProgress(++done/files.length*.6);
+  }));
+  const fallback=assets.overalls||assets.runner||assets.bloater||assets.butcher;
+  if(!fallback)throw new Error('Monster assets unavailable');
   assets['fire-rate'].scene.traverse(m=>{if(m.isMesh){m.material.metalness=.72;m.material.roughness=.29;m.material.color.setHex(0xc8bc9e);}});
   prepareSoldier(assets.survivor,assets.rifle);
-  for(const name of BOSSES.map(b=>b.model))for(const clip of assets[name].animations)clip.name={'Zombie Idle':'Idle','Zombie Shamble':'Walk','Zombie Reach':'Run','Zombie Drag':'Drag','Zombie Attack':'Attack'}[clip.name]||clip.name;
-  assets.zombie=assets.overalls;assets['zombie-maimed']=assets.runner;assets['zombie-heavy']=assets.bloater;
-  const crowds={};for(const [i,name] of ['survivor','zombie','zombie-maimed','zombie-heavy'].entries()){
-    crowds[name]=bakeAnimation(assets[name],name==='survivor'?['Idle_Gun','Run_Gun','Walk_Gun']:['Idle','Run','Walk','Attack']);onProgress(.6+(i+1)*.1);
-    // Let the loading label paint between animation bakes.
+  assets.zombie=assets.overalls||fallback;
+  assets['zombie-maimed']=assets.runner||fallback;
+  assets['zombie-heavy']=assets.bloater||fallback;
+  const crowds={},baked=new Map();
+  for(const [i,name] of ['survivor','zombie','zombie-maimed','zombie-heavy'].entries()){
+    const source=assets[name];
+    const clips=name==='survivor'?['Idle_Gun','Run_Gun','Walk_Gun']:['Idle','Run','Walk'];
+    if(!baked.has(source))baked.set(source,await bakeAnimation(source,clips,mobile));
+    crowds[name]=baked.get(source);
+    onProgress(.6+(i+1)*.1);
     await new Promise(resolve=>requestAnimationFrame(resolve));
   }
-  return{assets,crowds};
+  return {assets,crowds,requestModel};
 }
 function normalizeMatrix(scene,height){
   scene.updateMatrixWorld(true);const box=new T.Box3();scene.traverse(m=>{if(m.isSkinnedMesh){m.computeBoundingBox();box.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld));}});if(box.isEmpty())box.setFromObject(scene);
   const center=box.getCenter(new T.Vector3()),scale=height/(box.max.y-box.min.y);
   return new T.Matrix4().makeScale(scale,scale,scale).multiply(new T.Matrix4().makeTranslation(-center.x,-box.min.y,-center.z));
 }
-export function bakeAnimation(asset,names){
+export async function bakeAnimation(asset,names,mobile=false){
   const scene=cloneSkeleton(asset.scene),normalizer=normalizeMatrix(scene,1.9),mixer=new T.AnimationMixer(scene),parts=[];
   scene.traverse(m=>{if(m.isMesh){const geometry=m.geometry.clone(),working=geometry.clone();parts.push({source:m,geometry,working,groups:smoothGroups(geometry),count:geometry.attributes.position.count,material:m.material});}});
   const clips={},samples=[];
-  for(const name of names){const clip=asset.animations.find(a=>a.name===name);if(!clip)continue;const count=Math.min(40,Math.max(12,Math.ceil(clip.duration*24)));clips[name]={start:samples.length,count,duration:clip.duration};for(let i=0;i<count;i++)samples.push({clip,t:clip.duration*i/(count-1)});}
-  for(const part of parts){const rows=Math.ceil(part.count/1024);part.width=1024;part.stride=rows*1024;part.height=rows*samples.length;part.positions=new Float32Array(part.width*part.height*4);part.normals=new Float32Array(part.positions.length);}
+  for(const name of names){const clip=asset.animations.find(a=>a.name===name);if(!clip)continue;const count=mobile?Math.min(22,Math.max(9,Math.ceil(clip.duration*15))):Math.min(40,Math.max(12,Math.ceil(clip.duration*24)));clips[name]={start:samples.length,count,duration:clip.duration};for(let i=0;i<count;i++)samples.push({clip,t:clip.duration*i/(count-1)});}
+  // Frames are tightly packed. The vertex shader already addresses them by linear index.
+  const BufferType=mobile?Uint16Array:Float32Array,type=mobile?T.HalfFloatType:T.FloatType;
+  const encode=mobile?T.DataUtils.toHalfFloat:x=>x,one=encode(1);
+  for(const part of parts){
+    part.width=Math.min(1024,part.count);
+    part.stride=part.count;
+    part.height=Math.ceil(part.stride*samples.length/part.width);
+    part.positions=new BufferType(part.width*part.height*4);
+    part.normals=new BufferType(part.positions.length);
+  }
+  let lastYield=performance.now();
   let current=null;const vertex=new T.Vector3();
-  samples.forEach(({clip,t},frame)=>{
+  for(const [frame,{clip,t}] of samples.entries()){
     if(current!==clip){mixer.stopAllAction();mixer.clipAction(clip).reset().play();current=clip;}mixer.setTime(t);if(asset.soldier)poseSoldier(scene);scene.updateMatrixWorld(true);scene.traverse(m=>{if(m.isSkinnedMesh)m.skeleton.update();});
     for(const part of parts){const p=part.working.attributes.position;
-      for(let i=0;i<part.count;i++){part.source.getVertexPosition(i,vertex);vertex.applyMatrix4(part.source.matrixWorld).applyMatrix4(normalizer);p.setXYZ(i,vertex.x,vertex.y,vertex.z);const n=(frame*part.stride+i)*4;part.positions[n]=vertex.x;part.positions[n+1]=vertex.y;part.positions[n+2]=vertex.z;part.positions[n+3]=1;}
+      for(let i=0;i<part.count;i++){part.source.getVertexPosition(i,vertex);vertex.applyMatrix4(part.source.matrixWorld).applyMatrix4(normalizer);p.setXYZ(i,vertex.x,vertex.y,vertex.z);const n=(frame*part.stride+i)*4;part.positions[n]=encode(vertex.x);part.positions[n+1]=encode(vertex.y);part.positions[n+2]=encode(vertex.z);part.positions[n+3]=one;}
       smoothNormals(part.working,part.groups);const normals=part.working.attributes.normal;
-      for(let i=0;i<part.count;i++){const n=(frame*part.stride+i)*4;part.normals[n]=normals.getX(i);part.normals[n+1]=normals.getY(i);part.normals[n+2]=normals.getZ(i);part.normals[n+3]=1;}
+      for(let i=0;i<part.count;i++){const n=(frame*part.stride+i)*4;part.normals[n]=encode(normals.getX(i));part.normals[n+1]=encode(normals.getY(i));part.normals[n+2]=encode(normals.getZ(i));part.normals[n+3]=one;}
     }
-  });
+    if(performance.now()-lastYield>14){
+      await new Promise(resolve=>setTimeout(resolve,0));
+      lastYield=performance.now();
+    }
+  }
   mixer.stopAllAction();mixer.uncacheRoot(scene);
   for(const part of parts){
-    part.positionTexture=new T.DataTexture(part.positions,part.width,part.height,T.RGBAFormat,T.FloatType);part.normalTexture=new T.DataTexture(part.normals,part.width,part.height,T.RGBAFormat,T.FloatType);
+    part.positionTexture=new T.DataTexture(part.positions,part.width,part.height,T.RGBAFormat,type);part.normalTexture=new T.DataTexture(part.normals,part.width,part.height,T.RGBAFormat,type);
     for(const tex of [part.positionTexture,part.normalTexture]){tex.minFilter=tex.magFilter=T.NearestFilter;tex.needsUpdate=true;}
     part.geometry.deleteAttribute('skinIndex');part.geometry.deleteAttribute('skinWeight');part.geometry.setAttribute('vatIndex',new T.Float32BufferAttribute(Array.from({length:part.count},(_,i)=>i),1));
     delete part.positions;delete part.normals;part.working.dispose();delete part.working;delete part.source;delete part.groups;

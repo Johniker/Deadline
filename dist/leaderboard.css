@@ -1,0 +1,83 @@
+.menu-extras{display:grid;grid-template-columns:1fr 1.1fr;width:300px;max-width:100%;margin-top:19px;gap:8px}
+.menu-extras .secondary{width:auto;margin:0;padding:9px 5px;gap:6px;font-size:14px;letter-spacing:.25px}
+.menu-extras svg,.rank-link svg{width:21px;height:21px}
+.rank-link{color:#ffeaab}
+.rank-link svg{color:#ffda69}
+.result-panel .rank-link{margin:0 auto 15px;min-height:40px;padding:7px 20px;font-size:14px}
+.result-panel .record{margin-bottom:13px}
+#result{align-items:safe center;padding-block:54px 27px}
+.ranking{
+  width:min(570px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 38px);
+  margin:auto;padding:21px 23px 18px;overflow:auto;overscroll-behavior:contain;
+  border:4px solid #142f4b;border-radius:26px;color:#fff;
+  background:linear-gradient(160deg,#377db6,#235685 50%,#1b436b);
+  box-shadow:inset 0 3px #8acbfa99,0 6px #0e2943,0 16px 55px #03142699;
+}
+.ranking.first-score{width:min(410px,calc(100vw - 24px))}
+.first-score :is(.rank-caption,#rank-scroll),.first-score #rank-status:empty{display:none}
+.first-score .rank-fields{display:grid;grid-template-columns:100%;margin-bottom:14px;gap:12px}
+.first-score .rank-fields input{width:100%;height:48px;font-size:18px}
+.first-score .rank-fields .primary{width:100%;min-height:48px;font-size:16px}
+.first-score #rank-skip{width:100%;margin:6px auto 0;min-height:40px;font-size:15px}
+.first-score #rank-status{color:#ffe798;font-weight:bold}
+.first-score .rank-best{margin-top:14px}
+.first-score #rank-hint{text-align:center}
+.ranking::backdrop{background:#091e35b8;backdrop-filter:blur(6px)}
+.ranking [hidden]{display:none}
+.rank-heading,.rank-best,.rank-caption,.rank-fields{display:flex;align-items:center;gap:12px}
+.rank-heading h2{margin:3px 0 0;font:900 32px/1 'Arial Black',Arial,sans-serif;letter-spacing:-.8px;color:#fff;text-shadow:0 3px #123358}
+.rank-heading .eyebrow,.rank-best span,.rank-caption{font-size:11px;font-weight:900;letter-spacing:1px;color:#ffe08b}
+.rank-emblem{display:grid;place-items:center;width:53px;height:53px;color:#734013;transform:rotate(-7deg);border:3px solid #183858;border-radius:16px;background:linear-gradient(#ffe69e,#ffb62e);box-shadow:inset 0 2px #fff5b9,0 3px #123355}
+.rank-emblem svg{width:31px;height:31px;stroke-width:2}
+.rank-heading .icon-btn{margin-left:auto;width:39px;height:39px;border-radius:13px;flex-shrink:0}
+.rank-best{justify-content:space-between;margin:18px 0 0;padding:13px 15px;background:#103454aa;border:2px solid #5592ba;border-radius:15px}
+.rank-best strong{display:block;color:white;margin-top:3px;font-size:19px}
+.rank-best span{display:block;letter-spacing:.65px;overflow-wrap:anywhere}
+.ranking .text-button{margin:0;padding:7px 3px;font-size:13px;letter-spacing:0;color:#d0eeff}
+.rank-best .text-button{white-space:nowrap}
+#rank-form{padding:14px 0 5px}
+#rank-form label{font-size:14px;font-weight:bold}
+.rank-fields{margin:7px 0 10px;gap:8px}
+.rank-fields input{font-family:inherit;font-weight:bold;font-size:16px;flex:1;min-width:0;height:44px;background:#f2faff;color:#173b57;border:3px solid #173b57;border-radius:13px;padding:0 10px}
+.rank-fields input:focus{outline:2px solid #ffd168}
+.rank-fields button{padding:8px 14px;min-height:42px;border-radius:13px;box-shadow:inset 0 2px #fff5bf,0 3px #9a5c26;font-size:14px}
+#rank-hint,#rank-status,#rank-empty{color:#d2e8fa;font-size:13px;line-height:1.45}
+.rank-caption{justify-content:space-between;min-height:38px;margin-top:4px}
+#rank-scroll{max-height:min(42dvh,350px);overflow:auto;background:#102e4caa;border-radius:13px;scrollbar-color:#77abd0 #133855;overscroll-behavior:contain}
+.rank-table{width:100%;border-spacing:0;table-layout:fixed;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.rank-table th,.rank-table td{padding:12px 4px;text-align:right}
+.rank-table th{position:sticky;top:0;background:#112f4f;color:#b6d5ef;font-size:11px;text-transform:uppercase;letter-spacing:.4px}
+.rank-table :is(td,th):first-child{width:10%;text-align:center}
+.rank-table :is(td,th):nth-child(2){width:34%;text-align:left;overflow-wrap:anywhere}
+.rank-table :is(td,th):nth-child(3){width:15%}
+.rank-table :is(td,th):nth-child(4){width:17%}
+.rank-table :is(td,th):last-child{padding-right:13px}
+.rank-table td:nth-child(3){color:#ffdb78;font-size:1.1em;font-weight:900}
+.rank-table tr:nth-child(even){background:#4582b32b}
+.rank-table tr.is-me{background:#066d73;box-shadow:inset 4px 0 #72ece0}
+.rank-table tbody tr:first-child td:first-child{color:#ffdb63}
+.rank-table tbody tr:nth-child(2) td:first-child{color:#d4e4ff}
+.rank-table tbody tr:nth-child(3) td:first-child{color:#ffad7d}
+#rank-empty{padding:21px 14px;text-align:center}
+#rank-status{margin-top:13px;text-align:center}
+@media(max-width:800px){.menu-extras{width:100%;max-width:320px;margin-top:16px}}
+@media(max-width:500px){
+  .ranking{padding:16px 12px;border-radius:22px}
+  .rank-heading h2{font-size:26px}
+  .rank-emblem{height:44px;width:44px}
+  .rank-emblem svg{width:26px;height:26px}
+  .rank-best{padding:12px 10px}
+  .rank-best strong{font-size:16px}
+  .rank-table{font-size:13px}
+  .rank-table th{font-size:10px;letter-spacing:0}
+  .rank-table :is(th,td){padding:11px 2px}
+  .rank-table :is(th,td):last-child{padding-right:7px}
+  .rank-fields button,.menu-extras .secondary{font-size:12px;padding-inline:6px}
+}
+@media(max-height:510px) and (orientation:landscape){
+  .menu-extras{width:260px;margin-top:13px}
+  .menu .primary{width:260px}
+  .menu-extras .secondary{font-size:12px;padding:5px}
+  #result{padding-block:18px}
+  #rank-scroll{max-height:55dvh}
+}

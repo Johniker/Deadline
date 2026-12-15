@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEADLANE · проверка рейтинга</title>
+<link rel="stylesheet" href="/style.css?v=0.29"><link rel="stylesheet" href="/leaderboard.css?v=0.31">
+<style>body{padding:10px}#fixture{display:flex;flex-wrap:wrap;gap:14px}#fixture button{margin:0;width:auto}p{color:#ddd}iframe{border:0}</style></head>
+<body>
+<script type="module">
+import {mountRanking} from '/leaderboard-ui.js?v=0.31';
+import {Ranking} from '/leaderboard.js?v=0.30';
+const params=new URLSearchParams(location.search);
+if(params.has('mobile')){
+  const frame=document.createElement('iframe');
+  frame.width=390;frame.height=694;frame.title='Портретная проверка';
+  frame.src='./leaderboard.html?show=1';document.body.append(frame);
+}else{
+  const doc=new DOMParser().parseFromString(await (await fetch('/')).text(),'text/html');
+  const controls=document.createElement('div');
+  controls.id='fixture';
+  for(const id of ['open-ranking','result-ranking'])controls.append(doc.getElementById(id));
+  document.body.append(controls,doc.getElementById('ranking'));
+  const info=document.createElement('p');
+  info.textContent='Тестовые данные. Без связи с Supabase.';
+  document.body.append(info);
+  const api={id:'fixture',read:async()=>({top:rows}),submit:async(name,best)=>{
+    const self={...best,nickname:name,mine:true,place:3};
+    return {top:[...rows.slice(0,2),self,...rows.slice(2).map(p=>({...p,place:p.place+1}))],self,ahead:rows[1]};
+  }};
+  const rows=['Север','Марс-7','Luna','Сова','Капитан_Тест_123','Sky','Лис','Риф','Эхо','Искра'].map((nickname,i)=>({
+    place:i+1,nickname,wave:i<2?12-i:11-i,kills:872-73*i,score:41250-3260*i,mine:false
+  }));
+  const ranking=new Ranking(new Map(),api);
+  const ui=mountRanking(ranking);
+  const game={wave:10,kills:785,score:37100,time:256,travelTime:25};
+  if(params.has("prompt"))ui.finish(game,()=>{info.textContent="Результаты · "+(ranking.nickname||"Гость");});
+  else ranking.finish(game);
+  if(params.has('show'))await ranking.refresh('Игрок');
+  if(!params.has('prompt'))document.getElementById('result-ranking').click();
+}
+</script>
+</body></html>

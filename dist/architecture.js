@@ -1,3 +1,4 @@
+import {loadAtlas} from './model-loader.js?v=0.31';
 import * as T from './vendor/three.module.js';
 import {geometry as G, material as mat, unlit, addMesh as mesh, instances, transform} from './render-utils.js?v=0.29';
 import {architecture} from './art-geometry.js?v=0.29';
@@ -8,7 +9,7 @@ const tiles=['stone','plaster','wood','slate'];
 
 // Split once, with a gutter so lower mip levels never bleed across atlas cells.
 export async function loadArchitecture(mobile) {
-  const atlas=await new T.TextureLoader().loadAsync(new URL('./assets/models/architecture-atlas-v29.png',import.meta.url).href);
+  const atlas=await loadAtlas('architecture-atlas-v29.png',mobile);
   const {image}=atlas,w=image.width/2,h=image.height/2;
   const maps={};
   for(const [i,name] of tiles.entries()){

@@ -1,0 +1,23 @@
+.in-game #settings-open{display:none}
+#settings-dialog{width:min(410px,calc(100vw - 24px));padding:20px 24px 23px}
+#settings-dialog h2{font-size:clamp(23px,6vw,29px)}
+#settings-dialog .graphics-setting{margin:20px auto 8px;max-width:none}
+#settings-dialog .rank-heading{justify-content:center}
+#settings-dialog .audio-settings{max-width:none;grid-template-columns:104px 1fr;align-items:center;margin:15px 0;gap:8px 14px;padding:12px}
+#settings-dialog .audio-settings input{margin:0;min-width:0}
+#settings-dialog .audio-settings output{font-size:13px}
+#settings-dialog .primary{width:100%;font-size:18px;min-height:48px}
+.toggle-option{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;border-bottom:1px solid #86caff47;font-size:15px;font-weight:bold;cursor:pointer}
+.toggle-option small{display:block;color:#c3e1fa;margin-top:3px;font-size:12px;font-weight:normal}
+.toggle-option input{appearance:none;flex:none;width:48px;height:28px;margin:0;padding:2px;border-radius:20px;border:2px solid #143656;background:#234460;box-shadow:inset 0 2px 3px #0e263d88;cursor:pointer}
+.toggle-option input::before{display:block;content:'';background:#c9e3f6;width:20px;height:20px;border-radius:50%;box-shadow:0 2px 3px #16365377}
+.toggle-option input:checked{background:#1fc9b5}
+.toggle-option input:checked::before{transform:translateX(20px);background:white}
+.toggle-option input:focus-visible{outline:2px solid #ffd168;outline-offset:3px}
+#pause-settings,#error-settings{margin-top:16px}
+@media(max-width:420px),(max-height:550px){
+  #settings-dialog{padding:14px 14px 20px}
+  #settings-dialog .audio-settings{margin:12px 0}
+  #settings-dialog .graphics-setting{margin-top:13px}
+  .toggle-option{font-size:14px}
+}

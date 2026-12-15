@@ -1,14 +1,15 @@
 import * as T from './vendor/three.module.js';
-import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.29';
+import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.31';
 import {bossForWave} from './bosses.js?v=0.29';
 import {RecruitArrivals} from './action-art.js?v=0.29';
 import {TRACK} from './track.js?v=0.29';
 import {routePose} from './journey.js?v=0.29';
 
 export class CharacterStage{
-  constructor(scene,onProgress){
+  constructor(scene,onProgress,mobile=false){
+    this.mobile=mobile;
     this.scene=scene;this.arrivals=new RecruitArrivals();this.corpses=[];this.rigs=new Map();this.currentBoss=null;this.dyingBoss=null;this.attackTime=0;this.galleryIndex=null;this.drops=new Map();
-    this.ready=loadCharacterAssets(onProgress).then(library=>{this.library=library;this.batches={};this.farBatches={};for(const name of Object.keys(library.crowds)){const capacity=name==='survivor'?64:TRACK.maxEnemies+36;this.batches[name]=new AnimatedBatch(library.crowds[name],scene,capacity);this.farBatches[name]=new AnimatedBatch(library.crowds[name],scene,capacity,false);}return this;});
+    this.ready=loadCharacterAssets(onProgress,mobile).then(library=>{this.library=library;this.batches={};this.farBatches={};for(const name of Object.keys(library.crowds)){const capacity=name==='survivor'?64:TRACK.maxEnemies+36;this.batches[name]=new AnimatedBatch(library.crowds[name],scene,capacity);this.farBatches[name]=new AnimatedBatch(library.crowds[name],scene,capacity,false);}return this;});
   }
   kind(e){return e.kind==='brute'?'zombie-heavy':e.kind==='runner'||e.id%4===0?'zombie-maimed':'zombie';}
   weapon(){const model=this.prop('rifle',1.48);if(!model)return null;const group=new T.Group();model.rotation.y=Math.PI/2;group.add(model);return group;}
@@ -18,7 +19,21 @@ export class CharacterStage{
     root.traverse(m=>{if(m.isMesh){m.geometry=m.geometry.clone();m.material=m.material.clone();m.material.userData.assetMaterial=true;m.castShadow=true;}});return g;
   }
   rig(variant){
-    if(!this.library)return null;if(!this.rigs.has(variant.id)){const r=createRig(this.library.assets[variant.model],this.scene,variant.height);r.group.visible=false;this.rigs.set(variant.id,r);}return this.rigs.get(variant.id);
+    if(!this.library)return null;
+    const {assets,requestModel}=this.library;
+    const source=assets[variant.model];
+    if(!source)requestModel(variant.model);
+    const previous=this.rigs.get(variant.id);
+    if(previous&&(!previous.placeholder||!source))return previous;
+    if(previous){
+      previous.group.removeFromParent();
+      previous.group.traverse(m=>{if(m.isMesh)m.material.dispose();m.skeleton?.dispose();});
+    }
+    const rig=createRig(source||assets.butcher||assets.zombie,this.scene,variant.height);
+    rig.placeholder=!source;
+    rig.group.visible=false;
+    this.rigs.set(variant.id,rig);
+    return rig;
   }
   soldierPoses(soldiers,dt){return this.arrivals.update(soldiers,dt);}
   event(e){
@@ -42,9 +57,9 @@ export class CharacterStage{
     if(!gallery&&!menu)for(const queued of game.bossQueue||[]){const def=bossForWave(queued.wave),rig=this.rig(def);rig.play(game.journey?'Idle':def.walk,false,def.stride);rig.update(dt);rig.group.visible=true;rig.group.position.set(queued.x,0,queued.z-travel.combatOffset);rig.group.rotation.set(0,Math.sin(queued.phase*.55)*.035,0);}
     let b=game.journey?null:game.boss,variant=bossForWave(game.wave);
     if(gallery){variant=bossForWave(this.galleryIndex+1);b={x:0,z:0,phase:t};}
-    else if(menu){variant=bossForWave(8);b={x:0,z:-34,phase:t};}
+    else if(menu){variant=bossForWave(this.mobile?1:8);b={x:0,z:-34,phase:t};}
     this.attackTime=Math.max(0,this.attackTime-dt);
-    if(b){const rig=this.rig(variant);if(!this.currentBoss||this.currentBoss.id!==b.id){this.currentBoss={id:b.id,rig,variant};this.attackTime=0;}
+    if(b){const rig=this.rig(variant);if(!this.currentBoss||this.currentBoss.id!==b.id||this.currentBoss.rig!==rig){this.currentBoss={id:b.id,rig,variant};this.attackTime=0;}
       const attack=this.attackTime>0&&(!menu||gallery),clip=attack?variant.attack:variant.walk,native=rig.actions.get(clip)?.getClip().duration||1;
       rig.play(clip,attack&&!variant.flying,attack?native/(this.attackDuration||1.3):variant.stride);rig.update(dt);rig.group.visible=true;rig.group.position.set(b.x,variant.flying?1.1+Math.sin(t*2.7)*.32:0,b.z-(gallery||menu?0:travel.combatOffset));rig.group.rotation.set(variant.flying&&attack?-.24:0,gallery?Math.sin(t*.2)*.28:Math.sin(b.phase*.55)*.035,0);
       if(b.hit)rig.group.position.x+=Math.sin(t*110)*b.hit*.28;

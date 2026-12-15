@@ -1,11 +1,14 @@
+import {mountSettings} from './settings.js?v=0.31';
+import {mountRanking} from './leaderboard-ui.js?v=0.31';
 import {Game,weaponName,weaponProfile} from './core.js?v=0.29';
-import {GameScene} from './scene.js?v=0.29';
-import {AudioEngine,crowdProfile} from './audio.js?v=0.29';
+import {AudioEngine,crowdProfile} from './audio.js?v=0.31';
 import {storage,watchVisibility} from './platform.js?v=0.29';
 import {biomeForWave} from './biomes.js?v=0.29';
 import {BOSSES} from './bosses.js?v=0.29';
 const $=id=>document.getElementById(id);
 const icons={
+  gear:'<path d="m9.5 4 .5-2h4l.5 2 2.4 1.4 2.1-.6 2 3.4-1.6 1.7v4.2l1.6 1.7-2 3.4-2.1-.6-2.4 1.4-.5 2h-4l-.5-2-2.4-1.4-2.1.6-2-3.4 1.6-1.7V9.9L3 8.2l2-3.4 2.1.6Z"/><circle cx="12" cy="12" r="3.5"/>',
+  cup:'<path d="M7 3h10v5c0 4-2 7-5 7S7 12 7 8Z"/><path d="M7 5H3v2c0 3 2 5 5 5m9-7h4v2c0 3-2 5-5 5m-4 3v5m-4 1h8"/>',
   sound:'<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
   mute:'<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 6 6m0-6-6 6"/>',
   pause:'<path d="M8 5v14M16 5v14" stroke-width="3"/>',
@@ -21,8 +24,10 @@ const icons={
   wave:'<path d="m4 8 3 3 5-7 5 7 3-3-2 12H6L4 8Z"/><path d="M8 16h8"/>'
 };
 const svg=name=>`<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]||icons.power}</svg>`;
-for(const[id,icon]of Object.entries({sound:'sound',pause:'pause','weapon-icon':'rifle','wave-icon':'wave','bestiary-icon':'skull','boss-icon':'skull','pause-symbol':'pause','result-symbol':'skull'}))$(id).innerHTML=svg(icon);
+for(const[id,icon]of Object.entries({'settings-open':'gear','settings-icon':'gear','rank-icon':'cup','result-cup':'cup',sound:'sound',pause:'pause','weapon-icon':'rifle','wave-icon':'wave','bestiary-icon':'skull','boss-icon':'skull','pause-symbol':'pause','result-symbol':'skull'}))$(id).innerHTML=svg(icon);
+const ranking=mountRanking();
 const audio=new AudioEngine();audio.enabled=storage.get('sound',true);audio.musicVolume=storage.get('music-volume',.26);audio.effectsVolume=storage.get('effects-volume',.72);audio.hordeVolume=storage.get('horde-volume',.45);let scene,announcementTimer,toastTimer,prev=performance.now(),keys=new Set();
+const settings=mountSettings(storage,()=>scene);
 const show=(id,on=true)=>$(id).classList.toggle('hidden',!on);
 const clock=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 function soundButton(){$('sound').innerHTML=svg(audio.enabled?'sound':'mute');$('sound').setAttribute('aria-label',audio.enabled?'Выключить звук':'Включить звук');}
@@ -30,7 +35,7 @@ soundButton();
 function announce(title,small){clearTimeout(announcementTimer);$('announcement').innerHTML=`<small>${small}</small>${title}`;$('announcement').classList.add('show');announcementTimer=setTimeout(()=>$('announcement').classList.remove('show'),2200);}
 function toast(text,loss=false){clearTimeout(toastTimer);$('toast').textContent=text;$('toast').classList.toggle('loss',loss);$('toast').classList.add('show');toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1900);}
 // A browser gesture unlocks menu music; starting a run crossfades into the battle arrangement.
-for(const type of ['pointerdown','keydown'])document.addEventListener(type,()=>audio.unlock(),{once:true});
+for(const type of ['pointerdown','keydown'])document.addEventListener(type,e=>{if(!e.target.closest?.('#settings-open,#sound,dialog'))audio.unlock();},{once:true});
 for(const[id,property,key]of [['music-volume','musicVolume','music-volume'],['effects-volume','effectsVolume','effects-volume'],['horde-volume','hordeVolume','horde-volume']]){const slider=$(id),value=$(id+'-value');slider.value=Math.round(audio[property]*100);value.value=slider.value+'%';slider.addEventListener('input',()=>{audio[property]=Number(slider.value)/100;value.value=slider.value+'%';storage.set(key,audio[property]);});}
 document.addEventListener('visibilitychange',()=>audio.setForeground(!document.hidden));window.addEventListener('focus',()=>audio.setForeground(true));window.addEventListener('pagehide',event=>event.persisted?audio.setForeground(false):audio.dispose());window.addEventListener('pageshow',event=>{if(event.persisted)audio.setForeground(!document.hidden);});
 const game=new Game({onEvent:e=>{
@@ -46,21 +51,47 @@ const game=new Game({onEvent:e=>{
   if(e.type==='pause')show('pause-screen');if(e.type==='resume')show('pause-screen',false);
   if(e.type==='warning')toast('Уходи от удара!',true);
   if(e.type==='finish'){
-    show('result');show('hud',false);show('pause',false);$('result-desc').textContent='Собирай усиления по бокам и возвращайся к орде.';$('result-wave').textContent=game.wave;$('result-time').textContent=clock(game.time+game.travelTime);$('result-score').textContent=game.score.toLocaleString('ru-RU');const old=storage.get('record-v5',0),record=Math.max(old,game.score);storage.set('record-v5',record);$('record').textContent=game.score>old?'НОВЫЙ РЕКОРД!':'РЕКОРД: '+record.toLocaleString('ru-RU');$('replay').focus({preventScroll:true});
+    show('hud',false);show('pause',false);$('result-desc').textContent='Собирай усиления по бокам и возвращайся к орде.';$('result-wave').textContent=game.wave;$('result-time').textContent=clock(game.time+game.travelTime);$('result-score').textContent=game.score.toLocaleString('ru-RU');const old=storage.get('record-v5',0),record=Math.max(old,game.score);storage.set('record-v5',record);$('record').textContent=game.score>old?'НОВЫЙ РЕКОРД!':'РЕКОРД: '+record.toLocaleString('ru-RU');
+    ranking.finish(game,()=>{show('result');$('replay').focus({preventScroll:true});});
   }
 }});
 function start(){if(!scene||!assetsReady)return;audio.unlock();scene.characters.galleryIndex=null;show('bestiary-screen',false);keys.clear();clearTimeout(announcementTimer);clearTimeout(toastTimer);$('announcement').classList.remove('show');$('toast').classList.remove('show');document.body.classList.add('in-game');for(const id of ['menu','footer','pause-screen','result'])show(id,false);show('hud');show('pause');game.start();}
 $('start').addEventListener('click',start);$('replay').addEventListener('click',start);$('restart-pause').addEventListener('click',start);$('resume').addEventListener('click',()=>game.resume());$('pause').addEventListener('click',()=>game.pause());
 $('back-menu').addEventListener('click',()=>{game.reset();game.mode='menu';document.body.classList.remove('in-game');show('result',false);show('hud',false);show('pause',false);for(const id of ['menu','footer'])show(id);$('start').focus({preventScroll:true});});
-$('sound').addEventListener('click',()=>{audio.unlock();audio.enabled=!audio.enabled;storage.set('sound',audio.enabled);soundButton();});
+$('sound').addEventListener('click',()=>{audio.enabled=!audio.enabled;if(audio.enabled)audio.unlock();storage.set('sound',audio.enabled);soundButton();});
 $('weapon-select').addEventListener('click',()=>{if(game.mode==='playing')game.cycleWeapon();});
 const canvas=$('game');canvas.addEventListener('pointerdown',e=>{if(game.mode==='playing'&&!game.journey){audio.unlock();canvas.setPointerCapture(e.pointerId);game.targetX=scene.pointerX(e.clientX);}});canvas.addEventListener('pointermove',e=>{if(game.mode==='playing'&&!game.journey&&(e.pointerType==='mouse'||e.buttons))game.targetX=scene.pointerX(e.clientX);});
-document.addEventListener('keydown',e=>{if(e.target.matches?.('input,select,textarea')&&!['Escape','KeyP'].includes(e.code))return;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();keys.add(e.code);if(!e.repeat&&game.mode==='playing'){if(e.code==='KeyQ')game.cycleWeapon();if(/^Digit[1-4]$/.test(e.code))game.selectWeapon(Number(e.code.slice(-1))-1);}if(e.code==='Escape'||e.code==='KeyP'){game.mode==='playing'?game.pause():game.resume();}if(e.code==='Enter'&&game.mode==='menu')start();});document.addEventListener('keyup',e=>keys.delete(e.code));watchVisibility(()=>{keys.clear();game.pause();audio.setForeground(false);});
+document.addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||e.target.closest?.('#open-ranking,#result-ranking,#settings-open,#pause-settings,#error-settings'))return;if(e.target.matches?.('input,select,textarea')&&!['Escape','KeyP'].includes(e.code))return;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();keys.add(e.code);if(!e.repeat&&game.mode==='playing'){if(e.code==='KeyQ')game.cycleWeapon();if(/^Digit[1-4]$/.test(e.code))game.selectWeapon(Number(e.code.slice(-1))-1);}if(e.code==='Escape'||e.code==='KeyP'){game.mode==='playing'?game.pause():game.resume();}if(e.code==='Enter'&&game.mode==='menu')start();});document.addEventListener('keyup',e=>keys.delete(e.code));watchVisibility(()=>{keys.clear();game.pause();audio.setForeground(false);});
 let assetsReady=false;const startContent=$('start').innerHTML;$('start').disabled=true;$('bestiary').disabled=true;
-try{scene=new GameScene(canvas,p=>{$('start').textContent=`ЗАГРУЗКА ${Math.round(p*100)}%`;},{quality:storage.get('graphics-quality','sharp')});$('graphics-quality').value=scene.quality;scene.ready.then(()=>{assetsReady=true;$('start').innerHTML=startContent;$('start').disabled=false;$('bestiary').disabled=false;}).catch(error=>{show('error');console.error(error);});}catch(error){show('error');console.error(error);}
+function loadingFailure(error,network=false){
+  assetsReady=false;
+  if(network){
+    $('error-title').textContent='ЗАГРУЗКА ПРЕРВАЛАСЬ';
+    $('error-message').textContent='Проверь соединение и повтори загрузку. Для слабого устройства выбери экономную графику.';
+  }
+  show('error');
+  console.error(error);
+}
+canvas.addEventListener('webglcontextlost',()=>{game.pause();loadingFailure(new Error('WebGL context lost'));});
+$('start').textContent='ЗАГРУЗКА…';
+async function loadScene(){
+  // Keep the menu usable while the renderer and its dependencies download.
+  const {GameScene}=await import('./scene.js?v=0.31');
+  try{
+    scene=new GameScene(canvas,p=>{
+      $('start').textContent='ЗАГРУЗКА '+Math.min(99,Math.round(p*100))+'%';
+    },settings);
+  }catch(error){loadingFailure(error);return;}
+  await scene.ready;
+  if(scene.renderer.getContext().isContextLost())return;
+  assetsReady=true;
+  $('start').innerHTML=startContent;
+  $('start').disabled=false;
+  $('bestiary').disabled=false;
+}
+loadScene().catch(error=>loadingFailure(error,true));
 const descriptions=['Мутировавший мясник в окровавленном фартуке. Тяжёлый шаг и широкий замах.','Раздувшийся носитель заразы. За его спиной собирается орда.','Бывший полицейский. Форма не спасла его от заражения.','Иссохший бегун. Длинные руки и резкие выпады.','Заражённый повар. Ненасытная пасть и грязный китель.','Огромный заражённый в рваном костюме. Самый тяжёлый шаг.','Рабочий в старом комбинезоне. Сброшенные цепи его больше не держат.','Иссохший носитель в истлевшем костюме. Восьмой рубеж первой серии.'];
 function gallery(index){scene.characters.galleryIndex=(index+8)%8;const n=scene.characters.galleryIndex,b=BOSSES[n];$('bestiary-wave').textContent=`БОСС ${n+1} / 8`;$('bestiary-name').textContent=b.name;$('bestiary-desc').textContent=descriptions[n];show('menu',false);show('footer',false);show('bestiary-screen');}
-$('graphics-quality').addEventListener('change',()=>{scene?.setQuality($('graphics-quality').value);storage.set('graphics-quality',scene.quality);});
 $('bestiary').onclick=()=>{if(assetsReady)gallery(0);};$('boss-prev').onclick=()=>gallery(scene.characters.galleryIndex-1);$('boss-next').onclick=()=>gallery(scene.characters.galleryIndex+1);$('bestiary-back').onclick=()=>{scene.characters.galleryIndex=null;show('bestiary-screen',false);show('menu');show('footer');};$('boss-voice').onclick=()=>{audio.unlock();audio.voice(scene.characters.galleryIndex);scene.characters.attackTime=scene.characters.attackDuration=1.6;if(!audio.enabled)toast('Включи звук в верхнем углу.');};
 function hud(){
   audio.sync({mode:game.mode,baseInterval:game.fireInterval,interval:game.fireInterval*weaponProfile(game.equippedLevel()).cadence,wave:game.wave,boss:!!game.boss,journey:!!game.journey,crowd:crowdProfile(game.journey?[]:game.enemies,game.mode)});
@@ -68,4 +99,7 @@ function hud(){
   show('weapon-select',game.weaponLevel>0);$('weapon-select').setAttribute('aria-label','Сменить оружие. Выбрано: '+weaponName(game.equippedLevel()));
   show('boss-hud',!!game.boss&&game.mode==='playing');if(game.boss){const hp=Math.max(0,game.boss.hp/game.boss.maxHp*100);$('boss-fill').style.width=hp+'%';$('boss-fill').parentElement.setAttribute('aria-valuenow',Math.ceil(hp));$('boss-title').textContent=game.boss.name;}
 }
-let hudTime=0;function frame(now){const dt=Math.min((now-prev)/1000,.05);prev=now;if(game.mode==='playing'){let direction=0;if(keys.has('ArrowLeft')||keys.has('KeyA'))direction--;if(keys.has('ArrowRight')||keys.has('KeyD'))direction++;if(direction&&!game.journey)game.targetX=Math.max(-4.9,Math.min(4.9,game.targetX+direction*dt*9));game.step(dt);}scene?.render(game,dt);hudTime+=dt;if(hudTime>.06){hudTime=0;hud();}requestAnimationFrame(frame);}requestAnimationFrame(frame);
+let hudTime=0;function frame(now){
+  if(!assetsReady||document.hidden){prev=now;requestAnimationFrame(frame);return;}
+  if((settings.limit||game.mode!=='playing')&&now-prev<1000/30-1){requestAnimationFrame(frame);return;}
+  const dt=Math.min((now-prev)/1000,.05);prev=now;if(game.mode==='playing'){let direction=0;if(keys.has('ArrowLeft')||keys.has('KeyA'))direction--;if(keys.has('ArrowRight')||keys.has('KeyD'))direction++;if(direction&&!game.journey)game.targetX=Math.max(-4.9,Math.min(4.9,game.targetX+direction*dt*9));game.step(dt);}scene?.render(game,dt);hudTime+=dt;if(hudTime>.06){hudTime=0;hud();}requestAnimationFrame(frame);}requestAnimationFrame(frame);
