@@ -19,3 +19,32 @@
 .boss-active .toast{top:calc(max(22px,env(safe-area-inset-top)) + 122px)}
 @media(max-width:800px){.boss-active .toast{top:calc(max(16px,env(safe-area-inset-top)) + 116px)}}
 @media(max-height:510px) and (orientation:landscape){.toast{top:62px;padding:6px 11px;font-size:13px}.boss-active .toast{top:112px}}
+
+#boss-biomes[hidden]{display:none}
+#boss-biomes{display:flex;gap:4px;padding:4px;background:#0d2f50ab;border-radius:13px;margin:0 0 16px}
+#boss-biomes button{background:none;color:#c9e6ff;border-radius:10px;font-size:13px;line-height:1;font-weight:900;padding:11px 3px;flex:auto}
+#boss-biomes button[aria-pressed=true]{color:#362a20;background:linear-gradient(#ffeb9f,#ffc346);box-shadow:0 2px 0 #ac681e}
+#bestiary-screen .eyebrow{font-size:11px;letter-spacing:1px;color:#ffe298}
+#bestiary-screen h2{font-size:clamp(23px,3vw,32px);line-height:1.04;margin:12px 0}
+#bestiary-screen p{min-height:4.5em;margin-bottom:12px;line-height:1.5}
+#bestiary-screen{width:min(404px,38vw);left:4%;bottom:8%;max-height:calc(100dvh - 94px);overflow-y:auto}
+@media(max-width:800px) and (orientation:portrait){
+  #bestiary-screen{bottom:max(10px,env(safe-area-inset-bottom));width:calc(100% - 24px);left:50%;transform:translateX(-50%);padding:14px;max-height:48dvh}
+  #boss-biomes{margin-bottom:9px}
+  #boss-biomes button{font-size:12px}
+  #bestiary-screen h2{font-size:24px;margin:7px 0}
+  #bestiary-screen p{font-size:13px;line-height:1.32;min-height:3.96em;margin-bottom:8px}
+  #bestiary-screen .bestiary-actions{gap:8px}
+  #bestiary-screen .bestiary-actions button{min-height:36px;padding:8px 4px;margin:0}
+  #bestiary-screen .text-button{margin-top:8px;padding:6px}
+}
+@media(max-height:570px) and (orientation:landscape),(min-width:801px) and (max-width:980px){
+  #bestiary-screen{padding:10px;width:42%;max-height:calc(100dvh - 82px);bottom:10px;left:2%}
+  #boss-biomes{margin-bottom:8px}
+  #boss-biomes button{font-size:11px}
+  #bestiary-screen h2{font-size:22px;margin:5px 0}
+  #bestiary-screen p{font-size:12px;line-height:1.3;min-height:0;margin-bottom:6px}
+  #bestiary-screen .bestiary-actions{gap:6px}
+  #bestiary-screen .bestiary-actions button{min-height:33px;padding:6px 2px;margin:0;font-size:11px}
+  #bestiary-screen .text-button{margin-top:7px;padding:4px}
+}

@@ -1,4 +1,4 @@
-import * as T from '../dist/vendor/three.module.js';import {cullRegion} from '../dist/region-culling.js';import test from 'node:test';import assert from 'node:assert/strict';import {Game} from '../dist/core.js';import {JOURNEY,journeyPose,makeJourney,approachPose,routePose} from '../dist/journey.js';import {biomeForWave} from '../dist/biomes.js';import {bossGap} from '../dist/track.js';import {seeded,createTacticalController} from './policies.js';
+import * as T from '../dist/vendor/three.module.js';import {cullRegion} from '../dist/region-culling.js';import test from 'node:test';import assert from 'node:assert/strict';import {Game,weaponProfile} from '../dist/core.js';import {JOURNEY,journeyPose,makeJourney,approachPose,routePose} from '../dist/journey.js';import {biomeForWave} from '../dist/biomes.js';import {bossGap} from '../dist/track.js';import {seeded,createTacticalController} from './policies.js';
 const shot=()=>({damage:1e9,remaining:1,hitIds:new Set()});
 function setup(wave=3){const events=[],g=new Game({random:()=>.5,onEvent:e=>events.push(e)});g.start();g.enemies=[];g.targets=[];g.wave=wave;g.marchDistance=60;g.walkDistance=60;g.marchSpeed=.65;g.bossQueue=[g.makeBoss(wave+1,-115),g.makeBoss(wave+2,-155),g.makeBoss(wave+3,-195)];g.spawnBoss(g.makeBoss(wave,-15));g.spawnEnemy(0,-95,'normal',wave+1);g.spawnTarget('squad',-90);g.spawnTarget('speed',-130);return{g,events};}
 const defeat=g=>g.damageEntity(g.boss,shot());const state=g=>({time:g.time,spawn:g.spawnTimer,fire:g.fireTimer,nextBoss:g.nextBossAt,hp:g.hp,squad:g.squad,damage:g.damage,interval:g.fireInterval,score:g.score,x:g.x,enemies:g.enemies.map(e=>[e.id,e.z,e.hp]),targets:g.targets.map(t=>[t.id,t.z,t.hp]),bosses:g.bossQueue.map(b=>[b.id,b.z,b.hp])});
@@ -110,7 +110,7 @@ test('a final splash resolves its hits once before the nearby escort falls',()=>
   const {g,events}=setup(9);
   const close=g.spawnEnemy(.1,-15,'normal',9),escort=g.spawnEnemy(0,-11,'runner',9);
   const boss=g.boss;
-  g.damageEntity(boss,{...shot(),kind:'rocket',x:0});
+  g.damageEntity(boss,{...shot(),...weaponProfile(3),x:0});
   g.damageEntity(boss,shot());
   assert.equal(g.kills,1);
   assert.deepEqual(events.filter(e=>e.type==='kill').map(e=>e.id),[boss.id,close.id]);

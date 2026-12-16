@@ -21,3 +21,12 @@
   #settings-dialog .graphics-setting{margin-top:13px}
   .toggle-option{font-size:14px}
 }
+#settings-dialog .enemy-setting{margin:8px 0 0}
+#enemy-hint{margin:7px 0 8px;font-size:12px;line-height:1.35;color:#c3e1fa}
+#enemy-cancel{width:100%;margin-bottom:8px}
+@media(max-height:700px){
+  #settings-dialog{padding:12px 14px 18px}
+  #settings-dialog .graphics-setting{margin-block:8px}
+  #settings-dialog .audio-settings{padding:6px 12px;gap:4px 12px}
+  #settings-dialog .toggle-option{min-height:44px}
+}

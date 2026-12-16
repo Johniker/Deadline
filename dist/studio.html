@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Дорожник · 05 — DEADLANE</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;overflow:hidden;background:radial-gradient(ellipse at 48% 41%,#acbdd3 0%,#899eb9 52%,#657e9f);color:#112440;font-family:Arial,sans-serif}
+    canvas{display:block;width:100%;height:100dvh;touch-action:none;cursor:grab}
+    canvas:active{cursor:grabbing}
+    header,footer{position:absolute;display:flex;align-items:center;gap:12px;pointer-events:none}
+    header{top:max(env(safe-area-inset-top),4vh);left:4vw;right:4vw;justify-content:space-between}
+    .number{font:italic 1000 clamp(36px,6vw,78px)/1 Arial,sans-serif;letter-spacing:-.07em;padding-right:.22em;border-right:3px solid #ec5d23;transform:skewX(-6deg)}
+    small{display:block;font-weight:800;font-size:11px;letter-spacing:.18em;margin-bottom:4px}
+    h1{margin:0;font:italic 900 clamp(18px,2.4vw,36px)/1 Arial,sans-serif;letter-spacing:-.04em;text-transform:uppercase}
+    a,button{pointer-events:auto;font:700 14px Arial,sans-serif;cursor:pointer;border:none;color:inherit;text-decoration:none}
+    a{margin-left:auto;padding:12px 0}
+    footer{bottom:max(env(safe-area-inset-bottom),3vh);width:100%;justify-content:center;flex-wrap:wrap}
+    nav,button{border-radius:24px;background:#102441ed;color:white;box-shadow:0 6px 15px #1329491e}
+    button{min-height:44px;padding:0 18px}
+    nav{display:flex;padding:4px}
+    nav button{min-height:40px;padding:0 20px;box-shadow:none;background:none}
+    @media(hover:hover){button:not([aria-pressed=true]):hover{color:#ffca91}}
+    [aria-pressed=true]{background:#ffbb70;color:#17233e}
+    aside{position:absolute;bottom:15%;right:4vw;display:grid;gap:7px}
+    aside button{font-size:21px;padding:0;width:44px}
+    :focus-visible{outline:3px solid white;outline-offset:3px}
+    @media(max-width:660px){
+      header,footer{gap:7px}footer{padding:0 8px}a,button{font-size:13px}nav button{padding:0 12px}
+      button{padding:0 13px}small{font-size:10px}aside{bottom:22%}
+    }
+    @media(max-height:500px){header{top:8px}footer{bottom:6px}aside{bottom:20%}.number{font-size:32px}}
+  </style>
+</head>
+<body>
+  <canvas aria-label="Дорожник. Потяни для поворота, прокрути для приближения."></canvas>
+  <header><span class="number">05</span><div><small>DEADLANE</small><h1>Дорожник</h1></div><a href="./?v=0.35">К игре ↗</a></header>
+  <aside aria-label="Камера">
+    <button id="plus" aria-label="Приблизить">+</button>
+    <button id="minus" aria-label="Отдалить">−</button>
+    <button id="reset" aria-label="Сбросить ракурс">↺</button>
+  </aside>
+  <footer>
+    <nav aria-label="Движение">
+      <button data-clip="Idle" aria-pressed="true">Поза</button>
+      <button data-clip="Walk">Шаг</button>
+      <button data-clip="Run">Бег</button>
+      <button data-clip="Attack">Выпад</button>
+    </nav>
+    <button id="pause">Пауза</button>
+    <button id="compact" aria-pressed="false">Игровая модель</button>
+  </footer>
+  <script type="module" src="./studio.js?v=0.35"></script>
+</body>
+</html>

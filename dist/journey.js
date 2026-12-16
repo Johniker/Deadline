@@ -1,5 +1,5 @@
 // The road and regions are anchored in world space throughout all three waves.
-export const JOURNEY=Object.freeze({duration:8.5,distance:56,boundary:-84,landing:112,regionLength:126,marchLimit:70,marchSpeed:.65,regionAnchor:-42});
+export const JOURNEY=Object.freeze({duration:8.5,distance:56,boundary:-84,landing:112,regionLength:126,marchLimit:70,marchSpeed:.74,regionAnchor:-42});
 const clamp=v=>Math.max(0,Math.min(1,v));const smooth=v=>{const t=clamp(v);return t*t*(3-2*t);};
 export const marchPace=wave=>Math.min(.95,JOURNEY.marchSpeed+Math.floor((Math.max(1,wave)-1)/3)*.12);
 export const remainingRun=march=>Math.max(JOURNEY.distance,JOURNEY.regionLength-march);

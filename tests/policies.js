@@ -1,7 +1,7 @@
 import {Game,LANES,weaponProfile,waveConfig} from '../dist/core.js';
 export function seeded(seed){let state=seed;return()=>{state=(state*1664525+1013904223)>>>0;return state/4294967296;};}
-export function activePolicy(g,reaction=.12){
-  if(g.weaponLevel>0){const near=g.enemies.filter(e=>e.z>-18),cluster=near.length>=8&&near.some(e=>near.filter(other=>Math.hypot(e.x-other.x,e.z-other.z)<1.35).length>=4);g.selectWeapon(g.boss?1:g.weaponLevel>=3&&cluster?3:g.weaponLevel>=2&&near.length>=4?2:1);}
+export function activePolicy(g,reaction=.12,switchWeapons=true){
+  if(switchWeapons&&g.weaponLevel>0){const near=g.enemies.filter(e=>e.z>-18),cluster=near.length>=8&&near.some(e=>near.filter(other=>Math.hypot(e.x-other.x,e.z-other.z)<1.35).length>=4);g.selectWeapon(g.boss?1:g.weaponLevel>=3&&cluster?3:g.weaponLevel>=2&&near.length>=4?2:1);}
   const warning=g.hazards.find(h=>!h.fired&&h.age>reaction);
   if(warning)return Math.abs(warning.x)<2?LANES.squad:0;
   const ordered=[...g.enemies].sort((a,b)=>(7.5-a.z)/a.speed-(7.5-b.z)/b.speed);
@@ -20,6 +20,12 @@ export function activePolicy(g,reaction=.12){
 export function createTacticalController(){
   let objective=null,until=0;
   return g=>{
+    // After the city, use the earned arsenal instead of always falling back
+    // to the machine gun for bosses and ignoring every unlock after rockets.
+    if(g.wave>3){
+      if(g.equippedLevel()!==g.weaponLevel)g.selectWeapon(g.weaponLevel);
+      return collectorPolicy(g);
+    }
     const warning=g.hazards.find(h=>!h.fired&&h.age>.35);
     if(warning){objective=null;return Math.abs(warning.x)<2?LANES.squad:0;}
     const front=[...g.enemies].sort((a,b)=>(7.5-a.z)/a.speed-(7.5-b.z)/b.speed)[0];
@@ -47,4 +53,27 @@ export function scenario({seed=1,policy='active',maxTime=360,afterThirdIdle=fals
     if(g.wave!==wave){wave=g.wave;checkpoints.push({wave,t:Math.round(g.time),squad:g.squad,hp:g.hp,damage:+g.damage.toFixed(2),interval:+g.fireInterval.toFixed(3),weapon:g.weaponLevel,losses:g.casualties,missed:g.targetsMissed,peakEnemies,pressureSeconds:Math.round(wavePressure),bossSeconds:+bossSeconds?.toFixed(1),bossMargin:+bossMargin?.toFixed(1)});peakEnemies=0;wavePressure=0;bossStarted=null;}
   }
   return{seed,policy,mode:g.mode,time:Math.round(g.time),wave:g.wave,bosses:g.bosses,squad:g.squad,losses:g.casualties,hp:g.hp,minHp,recruits:g.recruits,speed:g.speedBoosts,weapon:g.weaponLevel,missed:g.targetsMissed,pressureSeconds:Math.round(pressure),sidePercent:Math.round(sideTime/g.time*100),parked:parkTime!==null,parkSeconds:parkTime===null?null:Math.round(g.time-parkTime),checkpoints};
+}
+
+// A player who seeks weapon pads and keeps the newest gun. Allow a short trip
+// to the sides only when the leading enemy and the boss leave enough time.
+export function collectorPolicy(g){
+  if(g.wave<3)return activePolicy(g,.35,false);
+  const warning=g.hazards.find(h=>!h.fired&&h.age>.39);
+  const front=g.enemies.reduce((a,b)=>a&&a.z>b.z?a:b,null);
+  const arrival=front?(7-front.z)/front.speed:99;
+  const p=weaponProfile(g.equippedLevel());
+  const pads=g.targets.filter(q=>q.z<5.4&&q.z>7-p.range).sort((a,b)=>b.z-a.z);
+  const right=pads.find(q=>q.x>0),left=pads.find(q=>q.x<0);
+  if(warning)return Math.abs(warning.x)<2?(right?LANES.weapon:LANES.squad):0;
+  if(arrival>3.9){
+    const power=g.damage*p.power*(g.squad+g.reserve)/(g.fireInterval*p.cadence);
+    const enough=q=>q&&(!g.boss||(5.5-g.boss.z)/waveConfig(g.wave).bossSpeed>
+      g.boss.hp/(power*(p.bossFactor||1))+(6-q.z)/p.speed+q.hp/power+1.4);
+    if(enough(right)&&right.kind==='weapon'&&!g.weaponDrops.length)return right.x;
+    if(enough(left)&&g.squad<24)return left.x;
+    if(enough(right))return right.x;
+    if(enough(left))return left.x;
+  }
+  return front&&front.z>-15?front.x:0;
 }

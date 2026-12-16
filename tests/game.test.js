@@ -1,18 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Game,LANES,BALANCE,waveConfig,weaponProfile} from '../dist/core.js';
+import {Game,LANES,BALANCE,waveConfig,weaponProfile,weaponName,WEAPONS,LAST_WEAPON,rewardFor} from '../dist/core.js';
 import {TRACK} from '../dist/track.js';
-import {scenario} from './policies.js';
-import {campResult} from './benchmarks.js';
+import {scenario,seeded,activePolicy} from './policies.js';
+import {campResult,collectorRun} from './benchmarks.js';
 const fresh=()=>{const events=[];const game=new Game({random:()=>.5,onEvent:e=>events.push(e)});game.start();game.enemies=[];game.targets=[];game.bossQueue=[];game.spawnTimer=999;game.leftTimer=999;game.rightTimer=999;game.fireTimer=999;return{game,events};};
 const shot=(x,z,damage=3,remaining=1)=>({x,z,damage,remaining,hitIds:new Set()});
 
-test('the opening keeps one soldier but fires four clear volleys in the first three seconds',()=>{const{game}=fresh();assert.equal(game.squad,1);assert.equal(game.wave,1);assert.ok(game.fireInterval>=.8&&game.fireInterval<=.9);game.fireTimer=.45;for(let i=0;i<64;i++)game.step(.05);assert.equal(game.shots,4);});
+test('the first volley is prompt and a solo squad fires four times in the first three seconds',()=>{
+  const volleys=[];
+  const game=new Game({random:()=>.5,onEvent:e=>{if(e.type==='shoot')volleys.push(game.time);}});
+  game.start();
+  for(let i=0;i<60;i++)game.step(.05);
+  assert.equal(game.wave,1);
+  assert.equal(game.squad,1);
+  assert.ok(volleys[0]<=.25);
+  assert.equal(volleys.length,4);
+  assert.equal(game.shots,4);
+});
+
+test('volley cadence survives fractional frames on a phone and on desktop',()=>{
+  for(const hz of [20,30,60,144]){
+    const {game}=fresh();
+    game.weaponLevel=game.equippedWeapon=1;
+    game.fireTimer=.22;
+    game.fireInterval=.47;
+    const interval=game.fireInterval*weaponProfile(1).cadence;
+    for(let i=0;i<10*hz;i++)game.step(1/hz);
+    assert.equal(game.shots,1+Math.floor((10-.22)/interval),String(hz));
+  }
+});
 test('a normal opening monster needs two starting bullets',()=>{const{game}=fresh();const e=game.spawnEnemy(0,0);game.damageEntity(e,shot(0,0));assert.equal(game.kills,0);assert.ok(e.hp>0);game.damageEntity(e,shot(0,0));assert.equal(game.kills,1);});
 test('swept collisions detect a projectile crossing an enemy',()=>{const{game}=fresh();const e=game.spawnEnemy(0,0);e.hp=1;e.speed=0;game.bullets=[shot(0,1.1,2)];game.step(.05);assert.equal(game.kills,1);assert.equal(game.enemies.length,0);});
 test('recruitment requires multiple hits and applies without pausing',()=>{const{game,events}=fresh();const t=game.spawnTarget('squad',0);game.damageEntity(t,shot(t.x,0));assert.equal(game.squad,1);game.damageEntity(t,shot(t.x,0));assert.equal(game.squad,1);game.damageEntity(t,shot(t.x,0));assert.equal(game.squad,2);assert.equal(game.mode,'playing');assert.equal(events.filter(e=>e.type==='pickup').length,1);assert.ok(game.spawnTarget('squad').hp>t.maxHp);});
 test('passing a side target without shooting does not grant a bonus',()=>{const{game,events}=fresh();game.x=game.targetX=LANES.squad;game.spawnTarget('squad',8.99);game.step(.05);assert.equal(game.squad,1);assert.equal(game.targets.length,0);assert.equal(events.filter(e=>e.type==='pickup').length,0);});
-test('the first weapon costs 150 damage to fit the faster opening and equips without a pause',()=>{const{game,events}=fresh();const t=game.spawnTarget('weapon',0);for(let i=0;i<2;i++)game.damageEntity(t,shot(t.x,0,50));assert.equal(game.weaponLevel,0);assert.equal(t.hp,50);game.damageEntity(t,shot(t.x,0,50));assert.equal(game.weaponLevel,0);assert.equal(game.weaponDrops.length,1);assert.equal(events.filter(e=>e.type==='weaponDrop').length,1);for(let i=0;i<24;i++)game.step(.05);assert.equal(game.weaponLevel,1);assert.equal(game.weaponDrops.length,0);assert.equal(game.mode,'playing');assert.equal(game.spawnTarget('weapon').hp,400);for(let i=0;i<50;i++)game.step(.05);assert.equal(game.weaponLevel,1);assert.equal(events.filter(e=>e.type==='pickup'&&e.kind==='weapon').length,1);});
+test('the first weapon costs 150 damage to fit the faster opening and equips without a pause',()=>{const{game,events}=fresh();game.wave=2;const t=game.spawnTarget('weapon',0);for(let i=0;i<2;i++)game.damageEntity(t,shot(t.x,0,50));assert.equal(game.weaponLevel,0);assert.equal(t.hp,50);game.damageEntity(t,shot(t.x,0,50));assert.equal(game.weaponLevel,0);assert.equal(game.weaponDrops.length,1);assert.equal(events.filter(e=>e.type==='weaponDrop').length,1);for(let i=0;i<24;i++)game.step(.05);assert.equal(game.weaponLevel,1);assert.equal(game.weaponDrops.length,0);assert.equal(game.mode,'playing');assert.equal(game.spawnTarget('weapon').hp,400);for(let i=0;i<50;i++)game.step(.05);assert.equal(game.weaponLevel,1);assert.equal(events.filter(e=>e.type==='pickup'&&e.kind==='weapon').length,1);});
 test('the first eight bosses have distinct authored models and voices, then cycle',async()=>{const{BOSSES,bossForWave}=await import('../dist/bosses.js');assert.equal(new Set(BOSSES.map(b=>b.model)).size,8);assert.equal(new Set(BOSSES.map(b=>b.voice)).size,8);const{game,events}=fresh();for(let wave=1;wave<=8;wave++){game.wave=wave;game.spawnBoss();assert.equal(game.boss.name,BOSSES[wave-1].name);assert.equal(events.at(-1).voice,wave-1);}assert.equal(bossForWave(9),BOSSES[0]);});
 test('speed bonuses have a cap instead of unlimited multiplication',()=>{const{game}=fresh();for(let i=0;i<60;i++){const t=game.spawnTarget('speed');game.grant(t);}assert.equal(game.fireInterval,.36);assert.equal(game.mode,'playing');});
 test('a front reinforcement target shields the target behind it',()=>{const{game}=fresh();const front=game.spawnTarget('squad',.8),back=game.spawnTarget('squad',-.2);game.bullets=[shot(LANES.squad,2,100,3)];game.step(.05);assert.equal(front.dead,true);assert.equal(back.hp,back.maxHp);assert.equal(game.squad,2);});
@@ -32,7 +54,7 @@ test('pointer targets are reached next frame without lag, including rapid revers
 test('weapons change cadence, penetration and actual area damage',()=>{assert.ok(weaponProfile(1).cadence<weaponProfile(0).cadence);assert.equal(weaponProfile(2).pierce,1);const{game,events}=fresh();const a=game.spawnEnemy(0,0),b=game.spawnEnemy(.7,0),far=game.spawnEnemy(0,-5);game.damageEntity(a,{...shot(0,0,3),...weaponProfile(3)});assert.ok(b.hp<b.maxHp);assert.equal(far.hp,far.maxHp);assert.equal(events.filter(e=>e.type==='blast').length,1);});
 test('rocket splash has a strict damage budget and cannot clear an entire crowd',()=>{const{game}=fresh();const a=game.spawnEnemy(0,0),crowd=Array.from({length:12},(_,i)=>game.spawnEnemy((i%3)*.1,.1+Math.floor(i/3)*.1));game.damageEntity(a,{...shot(0,0,4),...weaponProfile(3)});assert.equal(crowd.filter(e=>e.hp<e.maxHp).length,3);assert.equal(crowd.reduce((sum,e)=>sum+e.maxHp-e.hp,0),3);});
 test('shots expire before reaching the spawn line, leaving a visible approach',()=>{const{game}=fresh();const far=game.spawnEnemy(0,-33);far.speed=0;game.fireTimer=0;game.step(.05);game.fireTimer=999;for(let i=0;i<40;i++)game.step(.05);assert.equal(far.hp,far.maxHp);assert.equal(game.bullets.length,0);});
-test('the player can switch among unlocked weapons, including on mobile',()=>{const{game}=fresh();assert.equal(game.selectWeapon(3),false);for(let i=0;i<3;i++)game.grant(game.spawnTarget('weapon'));assert.equal(game.equippedLevel(),3);assert.equal(game.selectWeapon(1),true);assert.equal(game.equippedLevel(),1);game.fireTimer=0;game.step(.05);assert.equal(game.bullets[0].kind,'machine');game.cycleWeapon();assert.equal(game.equippedLevel(),2);game.cycleWeapon();game.cycleWeapon();assert.equal(game.equippedLevel(),0);assert.equal(game.selectWeapon(4),false);});
+test('the player can switch among unlocked weapons, including on mobile',()=>{const{game}=fresh();assert.equal(game.selectWeapon(3),false);for(let i=1;i<=3;i++){game.wave=WEAPONS[i].wave;game.grant(game.spawnTarget('weapon'));}assert.equal(game.equippedLevel(),3);assert.equal(game.selectWeapon(1),true);assert.equal(game.equippedLevel(),1);game.fireTimer=0;game.step(.05);assert.equal(game.bullets[0].kind,'machine');game.cycleWeapon();assert.equal(game.equippedLevel(),2);game.cycleWeapon();game.cycleWeapon();assert.equal(game.equippedLevel(),0);assert.equal(game.selectWeapon(4),false);});
 test('every later wave increases horde health, density, speed and boss pressure',()=>{for(let wave=2;wave<=10;wave++){const a=waveConfig(wave-1),b=waveConfig(wave);assert.ok(b.hp>a.hp);assert.ok(b.speed>a.speed);assert.ok(b.batch/b.interval>a.batch/a.interval);assert.ok(b.bossHp>a.bossHp);assert.ok(b.bossSpeed>a.bossSpeed);}assert.ok(29.5/waveConfig(8).bossSpeed<18);});
 test('late waves increase total incoming health smoothly instead of doubling at six and eight',()=>{for(let wave=5;wave<=12;wave++){const a=waveConfig(wave-1),b=waveConfig(wave),load=c=>c.hp*c.batch/c.interval;assert.ok(load(b)/load(a)<1.55,`wave ${wave}: ${load(b)/load(a)}`);if(wave>=6)assert.ok(b.bossHp*b.bossSpeed/(a.bossHp*a.bossSpeed)<1.55);}});
 test('flank rushes start after the introductory wave and enter at the horizon',()=>{const{game,events}=fresh();game.wave=2;game.rushTimer=0;game.step(.05);assert.equal(events.filter(e=>e.type==='rush').length,1);assert.ok(game.enemies.some(e=>Math.abs(e.x)>1.9));assert.ok(game.enemies.every(e=>e.z<TRACK.spawnZ+7));});
@@ -46,7 +68,7 @@ test('new mobs, recruits, fire-rate modules and weapons all enter at the far end
   const game=new Game({random:()=>.5});game.start();const births=[];
   game.targets=[];game.rightSequence=3;
   for(const name of ['spawnEnemy','spawnTarget']){const original=game[name];game[name]=function(...args){const actor=original.apply(this,args);births.push({kind:actor.kind,z:actor.z});return actor;};}
-  game.spawnTimer=game.leftTimer=game.rightTimer=0;game.nextWeaponAt=0;game.step(.05);
+  game.spawnTimer=game.leftTimer=game.rightTimer=0;game.step(.05);
   game.targets=[];game.rightTimer=0;game.step(.05);game.wave=2;game.rushTimer=0;game.step(.05);
   for(const kind of ['normal','squad','speed','weapon'])assert.ok(births.some(b=>b.kind===kind),kind);
   assert.ok(births.every(b=>b.z<=TRACK.spawnZ),JSON.stringify(births));
@@ -103,9 +125,269 @@ test('prefilled targets price themselves for the current squad before entering f
 });
 
 test('the opening has hits immediately and keeps delivering targets during its first twelve seconds',()=>{let firstKill=null;const game=new Game({random:()=>.5,onEvent:e=>{if(e.type==='kill'&&e.kind!=='boss'&&firstKill===null)firstKill=game.time;}});game.start();while(game.mode==='playing'&&game.time<12)game.step(1/60);assert.ok(firstKill!==null&&firstKill<3,JSON.stringify({firstKill}));assert.ok(game.kills>=4);assert.equal(game.squad,1);});
-test('the first boss approaches within 23 seconds without relocating the queued body',()=>{const{game}=fresh();game.start();game.enemies=[];game.targets=[];game.spawnTimer=game.leftTimer=game.rightTimer=game.fireTimer=Infinity;const first=game.bossQueue[0];while(!game.boss&&game.time<24)game.step(.05);assert.equal(game.boss,first);assert.ok(game.time>=21&&game.time<23);assert.ok(Math.abs(first.z-TRACK.bossEntryZ)<.1);});
-test('defeating a boss keeps the convoy intact and brings the next boss within 19 seconds',()=>{const{game}=fresh();game.start();game.enemies=[];game.targets=[];game.spawnTimer=game.leftTimer=game.rightTimer=game.fireTimer=Infinity;game.spawnBoss(game.bossQueue[0]);game.boss.z=-12;const next=game.bossQueue[0],position=next.z;game.damageEntity(game.boss,shot(0,-12,1e9));assert.equal(next.z,position);let previous=next.z;while(!game.boss&&game.time<20){game.step(.05);assert.ok(next.z>=previous&&next.z-previous<1);previous=next.z;}assert.equal(game.boss,next);assert.ok(game.time>17&&game.time<19);});
+test('the first boss approaches in 18–19 seconds without relocating the queued body',()=>{const{game}=fresh();game.start();game.enemies=[];game.targets=[];game.spawnTimer=game.leftTimer=game.rightTimer=game.fireTimer=Infinity;const first=game.bossQueue[0];while(!game.boss&&game.time<24)game.step(.05);assert.equal(game.boss,first);assert.ok(game.time>=18&&game.time<19);assert.ok(Math.abs(first.z-TRACK.bossEntryZ)<.1);});
+test('defeating a boss keeps the convoy intact and brings the next boss in 16 seconds',()=>{const{game}=fresh();game.start();game.enemies=[];game.targets=[];game.spawnTimer=game.leftTimer=game.rightTimer=game.fireTimer=Infinity;game.spawnBoss(game.bossQueue[0]);game.boss.z=-12;const next=game.bossQueue[0],position=next.z;game.damageEntity(game.boss,shot(0,-12,1e9));assert.equal(next.z,position);let previous=next.z;while(!game.boss&&game.time<20){game.step(.05);assert.ok(next.z>=previous&&next.z-previous<1);previous=next.z;}assert.equal(game.boss,next);assert.ok(Math.abs(game.time-16)<.06);});
 
 
 test('zombies constrained by a moving boss keep walking instead of sliding in idle',()=>{const{game}=fresh();game.spawnBoss();game.boss.attack=999;const e=game.spawnEnemy(0,game.boss.z-3.1);game.step(.05);const time=e.walkTime;assert.ok(e.blocked);assert.ok(e.motionSpeed>.1);game.step(.05);assert.ok(e.walkTime>time);});
 test('a stationary blocked zombie stops its walk cycle and resumes when the road opens',()=>{const{game}=fresh();game.spawnBoss();const e=game.spawnEnemy(0,game.boss.z-3.1);game.holdHorde(.05);const time=e.walkTime;game.holdHorde(.05);assert.equal(e.motionSpeed,0);assert.equal(e.walkTime,time);game.boss=null;game.holdHorde(.05);assert.ok(e.walkTime>time);});
+
+test('the opening starts in the middle and then alternates flanks before the boss',()=>{
+  const game=new Game({random:()=>.5});
+  game.start();
+  const pack=game.enemies.filter(e=>e.wave===1).sort((a,b)=>b.z-a.z);
+  assert.ok(pack.slice(0,3).every(e=>e.x===0));
+  assert.deepEqual(pack.filter(e=>e.x!==0).map(e=>Math.sign(e.x)),[-1,1]);
+  assert.ok(pack.every(e=>e.z>game.bossQueue[0].z+3));
+});
+
+test('the charge ripples across the lanes, reverses each wave and eases off before contact',()=>{
+  function boost(wave,time,z=-17){
+    const {game}=fresh();
+    game.wave=wave;
+    game.waveTime=time;
+    const row=[-1.9,0,1.9].map(x=>game.spawnEnemy(x,z));
+    game.holdHorde(.05);
+    return row.map(e=>e.motionSpeed-e.speed);
+  }
+  const equalSpeeds=(a,b)=>a.forEach((speed,i)=>assert.ok(Math.abs(speed-b[i])<1e-8));
+  const steady=[0,0,0];
+  equalSpeeds(boost(2,3),steady);
+  const [left,middle,right]=boost(3,3);
+  assert.ok(left>middle&&middle>right&&Math.abs(right)<1e-8);
+  equalSpeeds(boost(4,3),[right,middle,left]);
+  equalSpeeds(boost(3,6.2),[right,middle,left]);
+  equalSpeeds(boost(3,10),steady);
+  equalSpeeds(boost(3,3,1),steady);
+  equalSpeeds(boost(3,3,-33),steady);
+});
+
+test('rocket bonus applies only to the boss and splash retains its normal budget',()=>{
+  const {game}=fresh();
+  game.spawnBoss();
+  const boss=game.boss,near=game.spawnEnemy(.6,boss.z);
+  game.damageEntity(boss,{...shot(0,boss.z,10),...weaponProfile(3)});
+  assert.equal(boss.maxHp-boss.hp,12);
+  assert.equal(near.maxHp-near.hp,2.5);
+  const target=game.spawnTarget('weapon',0);
+  game.damageEntity(target,{...shot(target.x,0,10),...weaponProfile(3)});
+  assert.equal(target.maxHp-target.hp,10);
+});
+
+test('on a 30 Hz display, delayed lane decisions can clear the first city without long breaks',()=>{
+  const game=new Game({random:seeded(3)});
+  game.start();
+  let next=0,streak=0,longest=0;
+  while(game.mode==='playing'&&game.wave<=3&&game.time<110){
+    if(game.time>=next){
+      game.targetX=activePolicy(game,.35);
+      next=game.time+.45;
+    }
+    const limit=6-weaponProfile(game.equippedLevel()).range;
+    const available=game.enemies.some(e=>e.z+e.radius>=limit)||
+      game.targets.some(t=>t.z+.8>=limit)||(game.boss||game.bossQueue[0]).z+1.8>=limit;
+    streak=available?0:streak+1/30;
+    longest=Math.max(longest,streak);
+    game.step(1/30);
+  }
+  assert.equal(game.bosses,3);
+  assert.ok(game.time<95);
+  assert.ok(longest<2);
+  assert.ok(game.weaponLevel>0);
+});
+
+test('all seven weapons unlock in order, and arsenal upgrades keep the chosen slot',()=>{
+  const {game,events}=fresh();
+  assert.deepEqual(WEAPONS.map(w=>w.profile.kind),['rifle','machine','plasma','rocket','rail','tesla','nova']);
+  const names=new Set();
+  for(let i=1;i<=LAST_WEAPON;i++){
+    game.wave=WEAPONS[i].wave;
+    const preview=rewardFor(game,'weapon');
+    assert.equal(preview.type,weaponProfile(i).kind);
+    assert.ok(!game.selectWeapon(i));
+    const target=game.spawnTarget('weapon',-2);
+    game.damageEntity(target,shot(target.x,target.z,1e6));
+    assert.equal(game.weaponDrops[0].reward,preview.type);
+    assert.equal(game.weaponLevel,i-1);
+    const next=rewardFor(game,'weapon').type;
+    game.advanceDrops(1.16);
+    assert.equal(rewardFor(game,'weapon').type,next);
+    assert.equal(game.equippedLevel(),i);
+    names.add(weaponName(i));
+  }
+  assert.equal(names.size,LAST_WEAPON);
+  for(let i=0;i<=LAST_WEAPON;i++){game.cycleWeapon();assert.equal(game.equippedLevel(),i);}
+  assert.equal(rewardFor(game,'weapon').type,'arsenal');
+  game.selectWeapon(4);
+  const old=game.damage;
+  game.grant(game.spawnTarget('weapon'));
+  assert.ok(Math.abs(game.damage/old-1.12)<1e-8);
+  assert.equal(game.equippedLevel(),4);
+  assert.equal(game.selectWeapon(7),false);
+  assert.equal(events.filter(e=>e.type==='pickup').length,7);
+});
+
+test('both side lanes still increase volley damage at the limits without adding models or shots',()=>{
+  const {game,events}=fresh();
+  function volley(){
+    game.bullets=[];game.fireTimer=0;game.step(1/60);
+    assert.equal(game.bullets.length,BALANCE.maxSquad);
+    return game.bullets.reduce((sum,b)=>sum+b.damage,0);
+  }
+  for(let i=1;i<BALANCE.maxSquad;i++)game.grant(game.spawnTarget('squad'));
+  for(let i=0;i<11;i++)game.grant(game.spawnTarget('speed'));
+  assert.equal(game.fireInterval,BALANCE.minInterval);
+  assert.equal(rewardFor(game,'speed').type,'power');
+  assert.equal(rewardFor(game,'squad').type,'reserve');
+  const before=volley();
+  game.grant(game.spawnTarget('squad'));
+  assert.equal(events.at(-1).gained,false);
+  assert.equal(game.reserve,1);
+  assert.equal(game.squad,BALANCE.maxSquad);
+  assert.ok(Math.abs(volley()-before-game.damage)<1e-6);
+  game.grant(game.spawnTarget('speed'));
+  assert.equal(game.fireInterval,BALANCE.minInterval);
+  assert.ok(Math.abs(volley()-(before+BALANCE.startDamage)*1.03)<1e-6);
+  game.hurt(10,1);
+  assert.equal(game.reserve,0);
+  assert.equal(game.squad,BALANCE.maxSquad);
+  assert.equal(events.at(-1).replaced,1);
+  assert.equal(game.hp,90);
+  game.hurt(10,2);
+  assert.equal(game.squad,BALANCE.maxSquad-2);
+  assert.equal(rewardFor(game,'squad').type,'squad');
+  game.grant(game.spawnTarget('squad'));
+  assert.equal(events.at(-1).gained,true);
+  game.start();
+  assert.equal(game.damage,BALANCE.startDamage);
+  assert.equal(game.reserve,0);
+  assert.equal(game.powerBoosts,0);
+});
+
+test('rockets exceed plasma in sustained direct fire and reach adjacent horde lanes',()=>{
+  function damageOverTime(slot){
+    const {game}=fresh();
+    game.weaponLevel=3;game.selectWeapon(slot);game.fireTimer=0;
+    game.nextBossAt=Infinity;
+    const target=game.spawnEnemy(0,-5);
+    target.speed=0;target.hp=10000;
+    for(let i=0;i<720;i++)game.step(1/60);
+    return 10000-target.hp;
+  }
+  assert.ok(damageOverTime(3)>damageOverTime(2)*1.15);
+  const {game}=fresh();
+  const line=[-1.9,0,1.9].map(x=>game.spawnEnemy(x,-5));
+  game.damageEntity(line[1],{...shot(0,-5,4),...weaponProfile(3)});
+  assert.deepEqual(line.map(e=>e.maxHp-e.hp),[1,4,1]);
+});
+
+test('a rail shot penetrates three bodies with diminishing damage',()=>{
+  const {game}=fresh();
+  const row=[0,-1.7,-3.4,-5.1].map(z=>game.spawnEnemy(0,z));
+  for(const enemy of row)enemy.speed=0;
+  game.bullets=[{...shot(0,1,4,3),...weaponProfile(4)}];
+  for(let i=0;i<4;i++)game.step(.05);
+  const [a,b,c,d]=row.map(e=>e.maxHp-e.hp);
+  assert.ok(a>b&&b>c&&c>0&&d===0);
+});
+
+test('Tesla arcs from one enemy to the next without revisiting bodies or hitting upgrades',()=>{
+  const {game,events}=fresh();
+  const line=[0,-3,-6,-9].map(z=>game.spawnEnemy(0,z));
+  const pad=game.spawnTarget('speed',0);
+  game.damageEntity(line[0],{...shot(0,0,4),...weaponProfile(5)});
+  assert.equal(events.filter(e=>e.type==='arc').length,2);
+  assert.equal(line[0].hp,2);
+  assert.ok(line[1].hp<line[2].hp&&line[2].hp<line[3].hp);
+  assert.equal(line[3].hp,line[3].maxHp);
+  assert.equal(pad.hp,pad.maxHp);
+});
+
+test('Nova reaches a wider formation and never chains blasts or damages the next wave',()=>{
+  const {game,events}=fresh(),center=game.spawnEnemy(0,0);
+  const crowd=Array.from({length:7},(_,i)=>game.spawnEnemy(i%3-1,-2.6-i*.08));
+  const future=game.spawnEnemy(0,-3,'normal',2);
+  game.damageEntity(center,{...shot(0,0,4),...weaponProfile(6)});
+  assert.equal(crowd.filter(e=>e.hp<e.maxHp).length,5);
+  assert.equal(future.hp,future.maxHp);
+  assert.equal(events.filter(e=>e.type==='blast').length,1);
+});
+
+test('weapon milestones are earned in order, never bought ahead by farming the right lane',()=>{
+  const {game}=fresh();
+  assert.deepEqual(WEAPONS.map(w=>w.wave),[1,2,3,5,8,11,14]);
+  for(let wave=1;wave<=14;wave++){
+    game.wave=wave;
+    const available=WEAPONS.filter(w=>w.wave<=wave).length-1;
+    for(let i=0;i<4;i++){
+      const before=game.damage;
+      game.grant(game.spawnTarget('weapon'));
+      assert.ok(game.damage>before);
+      assert.equal(game.weaponLevel,available);
+      assert.equal(game.selectWeapon(available+1),false);
+    }
+    assert.equal(rewardFor(game,'weapon').bonus,wave===14?12:2);
+  }
+  game.start();
+  assert.equal(game.weaponLevel,0);
+  assert.equal(game.arsenalBoosts,0);
+  assert.equal(game.lastWeaponWave,0);
+});
+
+test('missing upgrades allows one catch-up unlock per wave, even with multiple drops in flight',()=>{
+  const {game,events}=fresh();
+  game.wave=10;
+  for(let i=0;i<3;i++){
+    const t=game.spawnTarget('weapon',0);
+    game.damageEntity(t,shot(t.x,t.z,1000));
+  }
+  assert.deepEqual(game.weaponDrops.map(d=>d.reward),['machine','arsenal','arsenal']);
+  assert.equal(events.filter(e=>e.type==='targetBroken').length,3);
+  assert.equal(game.weaponLevel,0);
+  game.advanceDrops(1.2);
+  assert.equal(game.weaponLevel,1);
+  game.grant(game.spawnTarget('weapon'));
+  assert.equal(game.weaponLevel,1);
+  game.nextWave();
+  assert.equal(rewardFor(game,'weapon').type,'plasma');
+  game.grant(game.spawnTarget('weapon'));
+  assert.equal(game.weaponLevel,2);
+});
+
+test('a damage pickup keeps its preview across the wave boundary without consuming a new weapon',()=>{
+  const {game}=fresh();
+  game.wave=4;game.weaponLevel=2;
+  const pad=game.spawnTarget('weapon',0);
+  game.damageEntity(pad,shot(pad.x,pad.z,1000));
+  game.nextWave();
+  game.advanceDrops(1.2);
+  assert.equal(game.weaponLevel,2);
+  assert.equal(game.damage,BALANCE.startDamage*1.02);
+  assert.equal(rewardFor(game,'weapon').type,'rocket');
+});
+
+test('later waves close ranks and counterattack without increasing the mobile actor limit',()=>{
+  assert.equal(TRACK.maxEnemies,360);
+  assert.equal(waveConfig(3).spacing,1);
+  assert.ok(waveConfig(8).spacing<.75);
+  const {game}=fresh();
+  game.wave=8;game.waveTime=12;
+  const left=game.spawnEnemy(-1.9,-17),right=game.spawnEnemy(1.9,-17);
+  game.holdHorde(.05);
+  assert.ok(right.motionSpeed>left.motionSpeed);
+  assert.ok(right.motionSpeed>right.speed);
+  const boss=game.makeBoss(8,-22);
+  game.spawnBoss(boss);game.holdHorde(.05);
+  assert.ok(Math.abs(right.motionSpeed-right.speed)<1e-8);
+});
+
+test('collecting aggressively still faces a dense midgame at 30 and 60 Hz and can earn Nova',()=>{
+  const runs=[30,60].map(hz=>collectorRun({seed:2,hz}));
+  for(const run of runs){
+    assert.ok(run.wave>=11&&run.wave<21,JSON.stringify(run));
+    assert.ok(run.peak<=TRACK.maxEnemies);
+    assert.ok(run.kills>=290&&run.closeSeconds>=14,JSON.stringify(run));
+    assert.ok(run.unlocks.every((wave,i)=>wave>=WEAPONS[i+1].wave));
+  }
+  assert.ok(runs.some(r=>r.unlocks.length===LAST_WEAPON));
+});

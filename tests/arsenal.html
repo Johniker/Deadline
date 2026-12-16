@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DEADLANE · Испытание оружия</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#121e2c;color:#fff;font:15px system-ui}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+header,footer{position:fixed;left:50%;transform:translateX(-50%);width:max-content;max-width:96vw;
+background:#09192ceb;border:1px solid #7092ab55;box-shadow:0 6px 24px #020f2244;border-radius:16px;text-align:center;padding:11px 16px}
+header{top:max(10px,env(safe-area-inset-top));pointer-events:none}
+footer{bottom:max(12px,env(safe-area-inset-bottom))}
+strong{color:#ffd27c;letter-spacing:.04em}
+small{display:block;color:#caddea;margin-top:3px}
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+button{color:white;background:#2c4664;font:700 13px system-ui;border:1px solid #95bcda55;border-radius:9px;min-height:38px;cursor:pointer;padding:6px 11px}
+button[aria-pressed=true]{color:#102031;background:var(--tone)}
+button:hover{border-color:white}button:disabled{opacity:.55}
+@media(max-width:730px){button{padding:5px 8px;font-size:12px;min-height:33px}header,footer{padding:8px}footer{width:min(420px,96vw)}small{font-size:11px}}
+</style></head>
+<body>
+<canvas aria-label="Трасса"></canvas>
+<header><strong id="status">Загрузка</strong><small>Пробный бой · одинаковые усиления · без рейтинга</small></header>
+<footer><nav aria-label="Оружие"></nav><small>Двигай отряд мышью или пальцем. Выбери оружие для нового боя.</small></footer>
+<script type="module">
+import {Game,WEAPONS} from '/core.js?v=0.38';
+import {GameScene} from '/scene.js?v=0.38';
+import {AudioEngine} from '/audio.js?v=0.37';
+import {seeded} from './policies.js';
+const canvas=document.querySelector('canvas'),status=document.querySelector('#status'),nav=document.querySelector('nav');
+const scene=new GameScene(canvas,p=>{status.textContent='Загрузка '+Math.floor(100*p)+'%'});
+const audio=new AudioEngine();
+let game,slot=3,accumulator=0;
+const step=1/60;
+function start(index){
+  slot=index;accumulator=0;
+  game=new Game({random:seeded(71),onEvent:e=>{
+    scene.event(e);
+    if(e.type==='blast')scene.blast(e);
+    if(e.type==='shoot')audio.event(e);
+  }});
+  game.start();
+  Object.assign(game,{wave:7,squad:10,fireInterval:.45,weaponLevel:index,equippedWeapon:index,
+    enemies:[],bossQueue:[],targets:[],nextBossAt:Infinity,spawnTimer:Infinity,
+    leftTimer:Infinity,rightTimer:Infinity,rushTimer:Infinity});
+  for(let i=0;i<18;i++)for(const lane of [-1,0,1]){
+    game.spawnEnemy(lane*1.9,-9-2.25*i,i%6===5?'brute':'normal');
+  }
+  for(const [i,b] of [...nav.children].entries())b.setAttribute('aria-pressed',String(i===index));
+}
+function choose(index){audio.unlock();start(index);}
+for(const [i,w] of WEAPONS.entries()){
+  const b=document.createElement('button');b.textContent=(i+1)+' · '+w.label;b.disabled=true;
+  b.style.setProperty('--tone','#'+w.color.toString(16).padStart(6,'0'));
+  b.onclick=()=>choose(i);nav.append(b);
+}
+await scene.ready;
+start(slot);
+for(const button of nav.children)button.disabled=false;
+document.addEventListener('keydown',e=>{
+  if(e.repeat)return;
+  if(e.code==='KeyQ')choose((slot+1)%WEAPONS.length);
+  if(/^Digit[1-7]$/.test(e.code))choose(Number(e.code.slice(-1))-1);
+});
+function aim(e){game.targetX=scene.pointerX(e.clientX);}
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);audio.unlock();aim(e);};
+canvas.onpointermove=aim;
+let previous=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-previous)/1000);previous=now;
+  // Keep the comparison repeatable across displays with different refresh rates.
+  if(game.mode==='playing'){
+    accumulator+=dt;
+    while(accumulator>=step&&game.mode==='playing'&&game.enemies.length){
+      game.step(step);
+      accumulator-=step;
+    }
+    if(!game.enemies.length)game.pause();
+  }
+  scene.render(game,dt);
+  const title=(game.mode==='playing'?'':'Итог · ')+WEAPONS[slot].name+' · '+game.kills+' / 54 · '+game.time.toFixed(1)+' с';
+  if(status.textContent!==title)status.textContent=title;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body></html>

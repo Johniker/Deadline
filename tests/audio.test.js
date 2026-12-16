@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {WEAPONS} from '../dist/core.js';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {makeShot,makeDrum,makeShuffle,SHOT_SPECS} from '../dist/sound-design.js';
@@ -7,7 +8,7 @@ import {musicMix,MUSIC_TRACKS,musicIntensity,musicTempo,AUDIO_DEFAULTS} from '..
 const metrics=data=>{let peak=0,sum=0,energy=0;for(const value of data){assert.ok(Number.isFinite(value));peak=Math.max(peak,Math.abs(value));sum+=value;energy+=value*value;}return{peak,mean:sum/data.length,rms:Math.sqrt(energy/data.length)};};
 const hash=data=>createHash('sha256').update(new Uint8Array(data.buffer)).digest('hex');
 test('all weapon shots are distinct, finite, short and smoothly tapered below clipping',()=>{
-  const hashes=new Set();for(const kind of Object.keys(SHOT_SPECS)){const data=makeShot(kind),m=metrics(data);hashes.add(hash(data));assert.ok(data.length/44100>=.07&&data.length/44100<=.4);assert.ok(m.peak>.5&&m.peak<.77);assert.ok(m.rms>.025&&m.rms<.3);assert.ok(Math.abs(m.mean)<.006);assert.equal(Math.abs(data[0]),0);assert.equal(Math.abs(data.at(-1)),0);}assert.equal(hashes.size,4);
+  const hashes=new Set();for(const kind of Object.keys(SHOT_SPECS)){const data=makeShot(kind),m=metrics(data);hashes.add(hash(data));assert.ok(data.length/44100>=.07&&data.length/44100<=.4);assert.ok(m.peak>.5&&m.peak<.77);assert.ok(m.rms>.025&&m.rms<.3);assert.ok(Math.abs(m.mean)<.006);assert.equal(Math.abs(data[0]),0);assert.equal(Math.abs(data.at(-1)),0);}assert.deepEqual(Object.keys(SHOT_SPECS),WEAPONS.map(w=>w.profile.kind));assert.equal(hashes.size,WEAPONS.length);
 });
 test('each weapon has three repeatable variations without changing its duration',()=>{
   for(const kind of Object.keys(SHOT_SPECS)){const variants=[0,1,2].map(n=>makeShot(kind,n));assert.equal(new Set(variants.map(hash)).size,3);assert.ok(variants.every(d=>d.length===variants[0].length));assert.equal(hash(makeShot(kind,1)),hash(variants[1]));}

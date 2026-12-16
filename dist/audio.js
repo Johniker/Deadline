@@ -1,6 +1,6 @@
 import {CrowdAmbience,CROWD_BANK,crowdProfile} from './crowd-audio.js?v=0.29';
 export {CROWD_BANK,crowdProfile};
-import {makeShot,SHOT_SPECS} from './sound-design.js?v=0.29';
+import {makeShot,SHOT_SPECS} from './sound-design.js?v=0.37';
 import {AdaptiveMusic,AUDIO_DEFAULTS} from './music.js?v=0.31';
 export const VOICE_BANK=Array.from({length:8},(_,i)=>({roar:`boss-${i+1}.wav`,attack:`boss-attack-${i+1}.wav`,death:'boss-death.wav'}));
 const clamp=value=>Math.max(0,Math.min(1,Number(value)||0));

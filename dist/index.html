@@ -4,10 +4,10 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
   <meta name="theme-color" content="#183655"><meta name="description" content="DEADLANE. Собирай отряд, усиливай оружие и сдерживай орду. Играй мышью или пальцем.">
   <title>DEADLANE — Последний рубеж</title>
-  <link rel="icon" href="./icon.svg?v=0.29" type="image/svg+xml"><link rel="stylesheet" href="./style.css?v=0.29">
+  <link rel="icon" href="./icon.svg?v=0.29" type="image/svg+xml"><link rel="stylesheet" href="./style.css?v=0.32">
   <link rel="stylesheet" href="./leaderboard.css?v=0.31">
-  <link rel="stylesheet" href="./settings.css?v=0.31">
-  <link rel="modulepreload" href="./scene.js?v=0.31">
+  <link rel="stylesheet" href="./settings.css?v=0.32">
+  <link rel="modulepreload" href="./scene.js?v=0.38">
 </head>
 <body>
   <canvas id="game" aria-label="Игровая трасса. Двигайте мышью или ведите пальцем, чтобы управлять отрядом."></canvas>
@@ -28,6 +28,9 @@
       </div>
     </section>
     <section id="bestiary-screen" class="bestiary-screen hidden" aria-label="Бестиарий">
+      <div hidden id="boss-biomes" role="group" aria-label="Локации">
+        <button type="button">Город</button><button type="button">Пустыня</button><button type="button">Снег</button><button type="button">Джунгли</button>
+      </div>
       <div class="eyebrow" id="bestiary-wave">БОСС 1 / 8</div><h2 id="bestiary-name">МЯСНИК</h2><p id="bestiary-desc"></p>
       <div class="bestiary-actions"><button id="boss-prev" class="secondary">ПРЕДЫДУЩИЙ</button><button id="boss-next" class="secondary">СЛЕДУЮЩИЙ</button><button id="boss-voice" class="primary small-button">СЛУШАТЬ РЁВ</button></div>
       <button id="bestiary-back" class="text-button">В МЕНЮ</button>
@@ -35,7 +38,7 @@
     <section id="hud" class="hidden" aria-label="Состояние боя">
       <div class="wave-badge"><span id="wave-icon" aria-hidden="true"></span><span id="wave-number">ВОЛНА 1</span></div>
       <div id="boss-hud" class="boss-hud hidden"><div class="boss-caption"><span id="boss-icon" aria-hidden="true"></span><span id="boss-title">МЯСНИК</span></div><div class="boss-health" role="progressbar" aria-label="Здоровье босса" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="boss-fill"></i></div></div>
-      <button type="button" id="weapon-select" class="icon-btn weapon-cycle hidden" aria-label="Сменить оружие" title="Сменить оружие · Q или 1–4"><span id="weapon-icon"></span></button>
+      <button type="button" id="weapon-select" class="icon-btn weapon-cycle hidden" aria-label="Сменить оружие" title="Сменить оружие · Q или 1–7"><span id="weapon-icon"></span></button>
     </section>
     <div id="announcement" class="announcement" aria-live="polite"></div>
     <div id="toast" class="toast" aria-live="polite"></div>
@@ -48,10 +51,20 @@
         <div><div class="eyebrow">ГРАФИКА И ЗВУК</div><h2 id="settings-title">НАСТРОЙКИ</h2></div>
       </div>
       <div class="graphics-setting"><label for="graphics-quality">Графика</label><select id="graphics-quality" aria-label="Качество 3D"><option value="sharp">Чёткая</option><option value="balanced">Сбалансированная</option><option value="economy">Экономная</option></select></div>
+      <div class="graphics-setting enemy-setting">
+        <label for="enemy-style">Противники</label>
+        <select id="enemy-style" aria-describedby="enemy-hint">
+          <option value="classic">Классика</option>
+          <option value="worker">Дорожник № 05</option>
+          <option value="guardians">Стражи локаций</option>
+        </select>
+      </div>
+      <div id="enemy-hint" role="status"></div>
       <label class="toggle-option"><span>Погода<small>Дождь, метель и песчаная буря</small></span><input id="weather-enabled" type="checkbox" role="switch"></label>
       <label class="toggle-option">Динамические тени<input id="dynamic-shadows" type="checkbox" role="switch"></label>
       <label class="toggle-option"><span>Лимит 30 кадров/с<small>Снижает нагрев и расход заряда</small></span><input id="limit-fps" type="checkbox" role="switch"></label>
       <div class="audio-settings"><label for="music-volume">Музыка <output id="music-volume-value" for="music-volume">26%</output></label><input id="music-volume" type="range" min="0" max="100" value="26" aria-label="Громкость музыки"><label for="effects-volume">Эффекты <output id="effects-volume-value" for="effects-volume">72%</output></label><input id="effects-volume" type="range" min="0" max="100" value="72" aria-label="Громкость эффектов"><label for="horde-volume">Орда <output id="horde-volume-value" for="horde-volume">45%</output></label><input id="horde-volume" type="range" min="0" max="100" value="45" aria-label="Громкость орды"></div>
+      <button type="button" class="text-button" id="enemy-cancel" hidden>Отменить загрузку</button>
       <button id="settings-done" class="primary" type="button">ГОТОВО</button>
     </dialog>
     <dialog id="ranking" class="ranking" aria-labelledby="rank-title">
@@ -90,6 +103,6 @@
     </dialog>
   </main>
   <footer id="footer"><a class="credits-link" href="./credits.html">Авторы материалов</a></footer>
-  <script type="module" src="./main.js?v=0.31"></script>
+  <script type="module" src="./main.js?v=0.38"></script>
 </body>
 </html>

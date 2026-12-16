@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.js';
 import {GLTFLoader} from './vendor/addons/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/addons/SkeletonUtils.js';
-import {BOSSES} from './bosses.js?v=0.29';
+import {BOSSES,GUARDIANS} from './bosses.js?v=0.32';
 
 import {loadModel} from './model-loader.js?v=0.31';
 function smoothGroups(geometry){
@@ -34,13 +34,17 @@ function poseSoldier(scene){
   }
   const gun=scene.getObjectByName('Held_Rifle');if(gun){gun.position.copy(origin).add(new T.Vector3(-.06,-.035,.52));gun.rotation.set(0,0,0);}scene.updateMatrixWorld(true);
 }
-export function initialCharacterNames(mobile){
+export function initialCharacterNames(mobile,style='classic'){
+  if(style==='guardians')return ['survivor','rifle','fire-rate'];
   const monsters=mobile?['overalls','runner','bloater','butcher']:BOSSES.map(b=>b.model);
   return ['survivor','rifle','fire-rate',...monsters];
 }
 
-export async function loadCharacterAssets(onProgress=()=>{},mobile=false){
-  const files=initialCharacterNames(mobile),loader=new GLTFLoader(),assets={};
+export async function loadCharacterAssets(onProgress=()=>{},mobile=false,style='classic',shared=null){
+  const alternate=style==='guardians';
+  const base=['survivor','rifle','fire-rate'];
+  const files=initialCharacterNames(mobile,style).filter(name=>!shared||!base.includes(name)),loader=new GLTFLoader(),assets={};
+  if(shared)for(const name of base)assets[name]=shared.assets[name];
   const pending=new Set(),retryAt=new Map();
   let done=0;
   async function load(name){
@@ -66,20 +70,36 @@ export async function loadCharacterAssets(onProgress=()=>{},mobile=false){
     }
     onProgress(++done/files.length*.6);
   }));
+  if(!shared){
+    assets['fire-rate'].scene.traverse(m=>{if(m.isMesh){m.material.metalness=.72;m.material.roughness=.29;m.material.color.setHex(0xc8bc9e);}});
+    prepareSoldier(assets.survivor,assets.rifle);
+  }
+  const crowds={survivor:shared?.crowds.survivor||await bakeAnimation(assets.survivor,['Idle_Gun','Run_Gun','Walk_Gun'],mobile)};
+  if(alternate){
+    const {makeCreature}=await import('./creatures.js?v=0.32');
+    for(const [i,def] of GUARDIANS.entries()){
+      assets[def.model]=makeCreature(def);
+      crowds[def.model]=await bakeAnimation(makeCreature(def,true),['Idle','Run','Walk'],mobile);
+      onProgress(.6+.4*(i+1)/GUARDIANS.length);
+      if(i%3===2)await new Promise(resolve=>requestAnimationFrame(resolve));
+    }
+    return {assets,crowds};
+  }
   const fallback=assets.overalls||assets.runner||assets.bloater||assets.butcher;
   if(!fallback)throw new Error('Monster assets unavailable');
-  assets['fire-rate'].scene.traverse(m=>{if(m.isMesh){m.material.metalness=.72;m.material.roughness=.29;m.material.color.setHex(0xc8bc9e);}});
-  prepareSoldier(assets.survivor,assets.rifle);
   assets.zombie=assets.overalls||fallback;
   assets['zombie-maimed']=assets.runner||fallback;
-  assets['zombie-heavy']=assets.bloater||fallback;
-  const crowds={},baked=new Map();
-  for(const [i,name] of ['survivor','zombie','zombie-maimed','zombie-heavy'].entries()){
+  if(style==='worker'){
+    // Replace only the brute in the crowd. Keep the original Bloater boss.
+    const {makeWorker}=await import('./worker.js?v=0.35');
+    assets['zombie-heavy']=makeWorker(true);
+  }else assets['zombie-heavy']=assets.bloater||fallback;
+  const baked=new Map();
+  for(const [i,name] of ['zombie','zombie-maimed','zombie-heavy'].entries()){
     const source=assets[name];
-    const clips=name==='survivor'?['Idle_Gun','Run_Gun','Walk_Gun']:['Idle','Run','Walk'];
-    if(!baked.has(source))baked.set(source,await bakeAnimation(source,clips,mobile));
+    if(!baked.has(source))baked.set(source,await bakeAnimation(source,['Idle','Run','Walk'],mobile));
     crowds[name]=baked.get(source);
-    onProgress(.6+(i+1)*.1);
+    onProgress(.7+(i+1)*.1);
     await new Promise(resolve=>requestAnimationFrame(resolve));
   }
   return {assets,crowds,requestModel};
@@ -87,16 +107,18 @@ export async function loadCharacterAssets(onProgress=()=>{},mobile=false){
 function normalizeMatrix(scene,height){
   scene.updateMatrixWorld(true);const box=new T.Box3();scene.traverse(m=>{if(m.isSkinnedMesh){m.computeBoundingBox();box.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld));}});if(box.isEmpty())box.setFromObject(scene);
   const center=box.getCenter(new T.Vector3()),scale=height/(box.max.y-box.min.y);
+  if(scene.userData.creature)center.set(0,0,0);
   return new T.Matrix4().makeScale(scale,scale,scale).multiply(new T.Matrix4().makeTranslation(-center.x,-box.min.y,-center.z));
 }
 export async function bakeAnimation(asset,names,mobile=false){
   const scene=cloneSkeleton(asset.scene),normalizer=normalizeMatrix(scene,1.9),mixer=new T.AnimationMixer(scene),parts=[];
   scene.traverse(m=>{if(m.isMesh){const geometry=m.geometry.clone(),working=geometry.clone();parts.push({source:m,geometry,working,groups:smoothGroups(geometry),count:geometry.attributes.position.count,material:m.material});}});
   const clips={},samples=[];
-  for(const name of names){const clip=asset.animations.find(a=>a.name===name);if(!clip)continue;const count=mobile?Math.min(22,Math.max(9,Math.ceil(clip.duration*15))):Math.min(40,Math.max(12,Math.ceil(clip.duration*24)));clips[name]={start:samples.length,count,duration:clip.duration};for(let i=0;i<count;i++)samples.push({clip,t:clip.duration*i/(count-1)});}
+  for(const name of names){const clip=asset.animations.find(a=>a.name===name);if(!clip)continue;const count=asset.creature?(mobile?15:23):mobile?Math.min(22,Math.max(9,Math.ceil(clip.duration*15))):Math.min(40,Math.max(12,Math.ceil(clip.duration*24)));clips[name]={start:samples.length,count,duration:clip.duration};for(let i=0;i<count;i++)samples.push({clip,t:clip.duration*i/(count-1)});}
   // Frames are tightly packed. The vertex shader already addresses them by linear index.
-  const BufferType=mobile?Uint16Array:Float32Array,type=mobile?T.HalfFloatType:T.FloatType;
-  const encode=mobile?T.DataUtils.toHalfFloat:x=>x,one=encode(1);
+  const compact=mobile||asset.creature;
+  const BufferType=compact?Uint16Array:Float32Array,type=compact?T.HalfFloatType:T.FloatType;
+  const encode=compact?T.DataUtils.toHalfFloat:x=>x,one=encode(1);
   for(const part of parts){
     part.width=Math.min(1024,part.count);
     part.stride=part.count;
@@ -134,8 +156,16 @@ uniform sampler2D posePositions;uniform sampler2D poseNormals;uniform vec2 poseS
 varying float vActorAlpha;varying float vActorHit;varying float vActorHeight;
 vec3 readPose(sampler2D source,float frame){float index=frame*poseStride+vatIndex;return texture2D(source,(vec2(mod(index,poseSize.x),floor(index/poseSize.x))+.5)/poseSize).xyz;}
 `;
+// Eye slits and inlaid gems are part of the skin. No extra transparent quads or lights.
+function inlays(shader){
+  shader.vertexShader='attribute float spark; varying float vSpark;\n'+shader.vertexShader;
+  shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvSpark=spark;');
+  shader.fragmentShader='varying float vSpark;\n'+shader.fragmentShader;
+  shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*(vSpark*1.65+.08);');
+}
 function wireAnimation(material,part,depth=false){
   material.onBeforeCompile=shader=>{
+    if(!depth&&part.geometry.attributes.spark)inlays(shader);
     Object.assign(shader.uniforms,{posePositions:{value:part.positionTexture},poseNormals:{value:part.normalTexture},poseSize:{value:new T.Vector2(part.width,part.height)},poseStride:{value:part.stride}});
     shader.vertexShader=vatCode+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=normalize(mix(readPose(poseNormals,animFrame.x),readPose(poseNormals,animFrame.y),animFrame.z));\n#ifdef USE_TANGENT\nvec3 objectTangent=vec3(tangent.xyz);\n#endif');
@@ -145,7 +175,7 @@ function wireAnimation(material,part,depth=false){
     if(!depth)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat paintedLight=mix(.70,1.10,smoothstep(.08,1.75,vActorHeight));float pigment=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb=mix(vec3(pigment),diffuseColor.rgb,1.08)*paintedLight;');
     if(!depth)shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.35,.15,.07)*vActorHit;');
   };
-  material.customProgramCacheKey=()=>`animated-v3-${depth?'depth':'surface'}`;return material;
+  material.customProgramCacheKey=()=>`animated-v4-${!!part.geometry.attributes.spark}-${depth?'depth':'surface'}`;return material;
 }
 const dummy=new T.Object3D();
 export class AnimatedBatch{
@@ -159,7 +189,7 @@ export class AnimatedBatch{
   }
   update(actors){
     const n=Math.min(actors.length,this.capacity);
-    for(const part of this.parts){part.mesh.count=n;
+    for(const part of this.parts){part.mesh.count=n;part.mesh.visible=n>0;if(!n)continue;
       for(let i=0;i<n;i++){const a=actors[i],clip=this.asset.clips[a.clip]||Object.values(this.asset.clips)[0],phase=a.once?Math.min(.99999,Math.max(0,a.time/clip.duration)):((a.time/clip.duration)%1+1)%1,frame=phase*(clip.count-1),lo=Math.floor(frame),hi=Math.min(clip.count-1,lo+1);
         part.frames.setXYZ(i,clip.start+lo,clip.start+hi,frame-lo);part.alpha.setX(i,a.alpha??1);part.hit.setX(i,a.hit||0);
         dummy.position.set(a.x,a.y||0,a.z);dummy.rotation.set(a.pitch||0,a.rotation||0,a.roll||0);dummy.scale.setScalar(a.scale||1);dummy.updateMatrix();part.mesh.setMatrixAt(i,dummy.matrix);
@@ -171,7 +201,7 @@ export class AnimatedBatch{
 
 export function createRig(asset,parent,height){
   const model=cloneSkeleton(asset.scene),normalizer=normalizeMatrix(model,height),group=new T.Group(),pivot=new T.Group();pivot.matrix.copy(normalizer);pivot.matrixAutoUpdate=false;pivot.add(model);group.add(pivot);parent.add(group);
-  model.traverse(m=>{if(!m.isMesh)return;m.material=m.material.clone();m.material.onBeforeCompile=shader=>{shader.uniforms.styleHeight={value:height};shader.vertexShader='varying float figureHeight;uniform float styleHeight;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nfigureHeight=(modelMatrix*vec4(transformed,1.)).y/styleHeight;');shader.fragmentShader='varying float figureHeight;\n'+shader.fragmentShader;shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat valueLight=mix(.71,1.10,smoothstep(.03,.9,figureHeight));float pigment=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb=mix(vec3(pigment),diffuseColor.rgb,1.06)*valueLight;');};m.material.customProgramCacheKey=()=> 'painted-boss-v2';});
+  model.traverse(m=>{if(!m.isMesh)return;m.material=m.material.clone();m.material.onBeforeCompile=shader=>{if(asset.creature)inlays(shader);shader.uniforms.styleHeight={value:height};shader.vertexShader='varying float figureHeight;uniform float styleHeight;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nfigureHeight=(modelMatrix*vec4(transformed,1.)).y/styleHeight;');shader.fragmentShader='varying float figureHeight;\n'+shader.fragmentShader;shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat valueLight=mix(.71,1.10,smoothstep(.03,.9,figureHeight));float pigment=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb=mix(vec3(pigment),diffuseColor.rgb,1.06)*valueLight;');};m.material.customProgramCacheKey=()=>asset.creature?'painted-boss-v3':'painted-boss-v2';});
   const mixer=new T.AnimationMixer(model),actions=new Map(asset.animations.map(clip=>[clip.name,mixer.clipAction(clip)]));let current=null;
   return{group,model,mixer,actions,play(name,once=false,speed=1){const next=actions.get(name)||actions.get('Idle')||actions.values().next().value;if(!next)return;if(current!==next){next.reset().setEffectiveTimeScale(speed).setEffectiveWeight(1).play();next.setLoop(once?T.LoopOnce:T.LoopRepeat,once?1:Infinity);next.clampWhenFinished=once;if(current)current.crossFadeTo(next,.16,false);current=next;}else next.setEffectiveTimeScale(speed);},update(dt){mixer.update(dt);if(asset.soldier)poseSoldier(model);}};
 }

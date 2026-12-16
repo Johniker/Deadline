@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync,statSync} from 'node:fs';
 import {loadAsset,modelPaths} from '../dist/model-loader.js';
 import {initialCharacterNames,loadCharacterAssets,createRig} from '../dist/character-assets.js';
-import {BOSSES} from '../dist/bosses.js';
+import {BOSSES,GUARDIANS,bossForWave} from '../dist/bosses.js';
+import {biomeForWave} from '../dist/biomes.js';
+import {Game} from '../dist/core.js';
+import {makeWorker} from '../dist/worker.js';
+import {sculptArm} from '../dist/worker-hands.js';
+import {CharacterStage} from '../dist/character-stage.js';
 import * as T from '../dist/vendor/three.module.js';
 import {loadSettings} from '../dist/settings.js';
 import {AudioEngine} from '../dist/audio.js';
@@ -13,10 +18,10 @@ import {mountRanking} from '../dist/leaderboard-ui.js';
 test('sharp is retained on mobile and user choices override defaults',()=>{
   const values=new Map();
   const storage={get:(k,d)=>values.get(k)??d};
-  assert.deepEqual(loadSettings(storage,true),{quality:'sharp',weather:true,shadows:false,limit:false});
+  assert.deepEqual(loadSettings(storage,true),{enemyStyle:'classic',quality:'sharp',weather:true,shadows:false,limit:false});
   assert.equal(loadSettings(storage,false).shadows,true);
   for(const [k,v] of [['weather-enabled',false],['dynamic-shadows',true],['graphics-quality','economy'],['limit-fps',true]])values.set(k,v);
-  assert.deepEqual(loadSettings(storage,true),{quality:'economy',weather:false,shadows:true,limit:true});
+  assert.deepEqual(loadSettings(storage,true),{enemyStyle:'classic',quality:'economy',weather:false,shadows:true,limit:true});
 });
 
 test('first load on a phone stays below 8 MB, with the original files available as fallback',()=>{
@@ -160,4 +165,198 @@ test('first loss asks for a nickname before replay, supports skipping and retry,
   assert.equal(attempts,3);
   assert.equal(results,3);
   assert.equal($('ranking').open,false);
+});
+
+test('classic mobs and bosses are the default, guardians follow the entire 12-wave route',()=>{
+  assert.equal(new Game().enemyStyle,'classic');
+  assert.equal(loadSettings({get:key=>key==='enemy-style'?'worker':undefined},true).enemyStyle,'worker');
+  assert.equal(loadSettings({get:()=> 'unknown'},false).enemyStyle,'classic');
+  assert.equal(loadSettings({get:key=>key==='enemy-style'?'guardians':undefined},true).enemyStyle,'guardians');
+  assert.equal(BOSSES.length,8);
+  assert.equal(GUARDIANS.length,12);
+  assert.equal(new Set(GUARDIANS.map(b=>b.model)).size,12);
+  for(let wave=1;wave<=25;wave++){
+    const variant=bossForWave(wave,'guardians');
+    assert.equal(variant.biome,biomeForWave(wave).id);
+    assert.equal(variant.tier,(wave-1)%3);
+    assert.equal(bossForWave(wave),BOSSES[(wave-1)%8]);
+    assert.equal(variant,GUARDIANS[(wave-1)%12]);
+    assert.ok(variant.voice>=0&&variant.voice<8);
+  }
+  assert.deepEqual(initialCharacterNames(true,'guardians'),['survivor','rifle','fire-rate']);
+});
+
+test('switching in pause preserves damage, wave, queues, position and score',()=>{
+  const game=new Game({random:()=>.42});
+  game.start();
+  game.spawnBoss(game.bossQueue[0]);
+  game.boss.hp-=30;
+  game.score=125;
+  game.pause();
+  const ids=()=>[game.boss,...game.bossQueue].map(b=>[b.id,b.wave,b.hp,b.z,b.attack]);
+  const before=ids(),enemies=JSON.stringify(game.enemies);
+  for(const style of ['guardians','worker','classic']){
+    game.setEnemyStyle(style);
+    assert.deepEqual(ids(),before);
+    assert.equal(game.mode,'paused');
+    assert.equal(game.score,125);
+    assert.equal(JSON.stringify(game.enemies),enemies);
+    for(const b of [game.boss,...game.bossQueue]){
+      const def=bossForWave(b.wave,style);
+      assert.equal(b.name,def.name);
+      assert.equal(b.voice,def.voice);
+    }
+  }
+});
+
+test('worker arms are closed surfaces with five independently animated fingers per hand',()=>{
+  for(const small of [true,false]){
+    const asset=makeWorker(small);
+    const mesh=asset.scene.getObjectByName('RoadWorker05');
+    if(small)assert.ok(mesh.geometry.index.count/3<5000);
+    const {skinIndex,skinWeight}=mesh.geometry.attributes;
+    const bound=new Set();
+    for(let i=0;i<skinIndex.count;i++){
+      if(skinWeight.getX(i)>.01)bound.add(skinIndex.getX(i));
+      if(skinWeight.getY(i)>.01)bound.add(skinIndex.getY(i));
+    }
+    for(const side of [-1,1]){
+      const hand=side<0?'RightHand':'LeftHand';
+      for(const digit of ['Index','Middle','Ring','Little','Thumb']){
+        let parent=mesh.skeleton.getBoneByName(hand);
+        for(const joint of ['Base','Middle','Tip']){
+          const name=hand+digit+joint;
+          const bone=mesh.skeleton.getBoneByName(name);
+          assert.equal(bone.parent,parent,name);
+          assert.ok(bound.has(mesh.skeleton.bones.indexOf(bone)),name);
+          for(const clip of asset.animations){
+            const track=clip.tracks.find(track=>track.name===name+'.quaternion');
+            assert.ok(track?.values.some((v,i)=>Math.abs(v-track.values[i%4])>.001),clip.name+' '+name);
+          }
+          parent=bone;
+        }
+      }
+      sculptArm({small,polygons(vertices,faces){
+        // A closed arm has two oppositely oriented faces at each edge,
+        // including both sides of each web and the socket of the thumb.
+        const edges=new Set(),n=vertices.length;
+        for(const face of faces)for(const [i,a] of face.entries()){
+          const b=face[(i+1)%face.length],key=a*n+b;
+          assert.ok(!edges.has(key));
+          edges.add(key);
+        }
+        for(const key of edges)assert.ok(edges.has((key%n)*n+Math.floor(key/n)));
+        assert.equal(n-edges.size/2+faces.length,2);
+      }},side,()=>0xbcb069);
+    }
+  }
+});
+
+test('worker jaw moves the lower teeth inside the mouth without pulling the upper row',()=>{
+  for(const small of [true,false]){
+    const mesh=makeWorker(small).scene.getObjectByName('RoadWorker05');
+    const g=mesh.geometry,{position,skinWeight,skinIndex}=g.attributes;
+    const jaw=mesh.skeleton.getBoneByName('Jaw'),index=mesh.skeleton.bones.indexOf(jaw);
+    const lower=[],upper=[];
+    for(let i=0;i<position.count;i++){
+      const weight=skinWeight.getX(i)+skinWeight.getY(i);
+      if(Math.abs(weight-1)>1e-5)assert.fail('Unbound vertex '+i);
+      if(Math.abs(position.getX(i))>4||position.getZ(i)<42)continue;
+      const y=position.getY(i);
+      if(y>148&&y<152&&skinIndex.getX(i)===index)lower.push(i);
+      if(y>155&&y<158&&skinIndex.getX(i)===mesh.skeleton.bones.indexOf(jaw.parent))upper.push(i);
+    }
+    assert.ok(lower.length&&upper.length);
+    jaw.rotation.x=.14;
+    mesh.updateMatrixWorld(true);
+    mesh.skeleton.update();
+    const dy=i=>position.getY(i)-mesh.getVertexPosition(i,new T.Vector3()).y;
+    assert.ok(lower.every(i=>dy(i)>1.8));
+    assert.ok(upper.every(i=>Math.abs(dy(i))<.001));
+    assert.ok(g.index.array.every(i=>i<position.count));
+    if(position.count>=65536)assert.ok(g.index.array.some(i=>i>=65536));
+  }
+});
+
+test('worker 05 keeps its glowing eyes and shamble in both levels of detail',()=>{
+  let detailed;
+  for(const small of [false,true]){
+    const asset=makeWorker(small);
+    const mesh=asset.scene.getObjectByName('RoadWorker05');
+    const g=mesh.geometry;
+    assert.ok(mesh.isSkinnedMesh);
+    assert.ok(g.attributes.spark.array.some(x=>x>1));
+    for(const a of Object.values(g.attributes))assert.ok(a.array.every(Number.isFinite));
+    if(!small)detailed=g.index.count;
+    else assert.ok(g.index.count<detailed/3);
+    const rig=createRig(asset,new T.Scene(),2.1);
+    const wrist=rig.model.getObjectByName('RightHand');
+    for(const mode of ['Idle','Walk','Run','Attack']){
+      assert.ok(rig.actions.has(mode));
+      rig.play(mode);
+      rig.update(.21);
+      const initial=wrist.getWorldPosition(new T.Vector3());
+      rig.update(.35);
+      assert.ok(wrist.getWorldPosition(new T.Vector3()).distanceTo(initial)>.005,mode);
+    }
+  }
+});
+
+test('guardian switch reuses the squad, retires previous batches and restores the original zombies',async t=>{
+  const fetchBlob=globalThis.fetch;
+  useGlobals(t,{
+    self:globalThis,createImageBitmap:async()=>({width:1,height:1,close(){}}),
+    requestAnimationFrame:cb=>setImmediate(cb),
+    fetch:async(url,...args)=>String(url).startsWith('file:')?new Response(readFileSync(new URL(url))):fetchBlob(url,...args)
+  });
+  const scene=new T.Scene(),stage=new CharacterStage(scene,()=>{},true);
+  await stage.ready;
+  const survivor=stage.library.crowds.survivor;
+  assert.equal(stage.kind({kind:'brute',wave:7}),'zombie-heavy');
+  assert.equal(stage.kind({kind:'runner',wave:7}),'zombie-maimed');
+  const firstRig=stage.rig(BOSSES[0]),oldGroup=stage.batches.zombie.group;
+  await stage.switchStyle('guardians');
+  assert.equal(firstRig.group.parent,null);
+  assert.equal(oldGroup.parent,null);
+  assert.equal(stage.library.crowds.survivor,survivor);
+  let bytes=0;
+  for(const [i,b] of GUARDIANS.entries()){
+    assert.equal(stage.kind({wave:i+1}),b.model);
+    const rig=stage.rig(b),hand=rig.model.getObjectByName('LeftHand');
+    assert.ok(hand.isBone);
+    assert.ok(rig.actions.has('Death'));
+    rig.play('Attack',true);
+    rig.update(.01);
+    const position=hand.getWorldPosition(new T.Vector3());
+    rig.update(.38);
+    assert.ok(hand.getWorldPosition(new T.Vector3()).y>position.y+1);
+    const crowd=stage.library.crowds[b.model];
+    assert.equal(crowd.parts.length,1);
+    const part=crowd.parts[0];
+    assert.ok(part.geometry.index.count<7500);
+    for(const tex of [part.positionTexture,part.normalTexture]){
+      assert.ok(tex.image.data.every(v=>(v&0x7c00)!==0x7c00));
+      bytes+=tex.image.data.byteLength;
+    }
+  }
+  assert.ok(bytes<12_000_000);
+  await stage.switchStyle('worker');
+  assert.equal(stage.library.crowds.survivor,survivor);
+  const library=stage.library,worker=library.crowds['zombie-heavy'];
+  assert.equal(worker.parts.length,1);
+  assert.ok(library.assets['zombie-heavy'].scene.getObjectByName('RoadWorker05'));
+  assert.ok(!library.assets.bloater.creature);
+  assert.equal(library.assets.zombie,library.assets.overalls);
+  assert.equal(library.assets['zombie-maimed'],library.assets.runner);
+  assert.equal(bossForWave(2,'worker'),bossForWave(2,'classic'));
+  for(const tex of [worker.parts[0].positionTexture,worker.parts[0].normalTexture]){
+    assert.ok(tex.image.data.byteLength<1_000_000);
+    assert.ok(tex.image.data.every(v=>(v&0x7c00)!==0x7c00));
+  }
+  await stage.switchStyle('classic');
+  assert.equal(stage.library.assets['zombie-heavy'],stage.library.assets.bloater);
+  assert.equal(stage.library.crowds.survivor,survivor);
+  assert.equal(stage.kind({kind:'normal',id:1,wave:4}),'zombie');
+  assert.equal(stage.rig(BOSSES[0]).placeholder,false);
+  assert.equal(stage.batches[GUARDIANS[0].model],undefined);
 });
