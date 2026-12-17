@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEADLANE — Танец боссов</title>
+<link rel="stylesheet" href="/style.css?v=0.39">
+<style>
+ nav{position:fixed;inset:auto 10px 5vh;display:flex;align-items:center;justify-content:center;gap:12px}
+ nav button{border:0;border-radius:12px;padding:8px 18px;font-size:26px;color:#10243f;background:#ffca53}
+ nav strong{width:140px;text-align:center}
+ @media(max-height:500px){nav{bottom:2vh;justify-content:space-between}nav strong{display:none}}
+</style></head>
+<body>
+<div id="loader">
+  <div class="dance"><img id="dancer" width="240" height="240" alt=""></div>
+  <strong id="percent">72%</strong>
+</div>
+<nav><button aria-label="Назад">‹</button><strong></strong><button aria-label="Вперёд">›</button></nav>
+<script type="module">
+import {BOSSES} from '/bosses.js?v=0.39';
+const show=i=>{
+ const b=BOSSES[(i+BOSSES.length)%BOSSES.length];
+ document.querySelector('#dancer').src='/assets/dance/'+b.model+'.webp';
+ document.querySelector('nav strong').textContent=b.name;
+};
+let current=4;
+show(current);
+function cycle(delta){current=(current+delta+BOSSES.length)%BOSSES.length;show(current);}
+document.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>cycle(i?1:-1));
+document.onkeydown=e=>{if(e.key==='ArrowRight')cycle(1);if(e.key==='ArrowLeft')cycle(-1);};
+</script></body></html>

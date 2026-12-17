@@ -1,4 +1,4 @@
-import {Game,WEAPONS} from '../dist/core.js';
+import {Game,WEAPONS,weaponProfile} from '../dist/core.js';
 import {seeded,collectorPolicy} from './policies.js';
 
 // Deliberate stress fixture, not a naturally earned run. No bosses or dodging:
@@ -18,7 +18,7 @@ export function campResult(options){const game=upgradedCamp(options);let firstLo
 // Earn every upgrade in a continuous run with finite steering speed.
 export function collectorRun({seed=1,hz=60}={}){
   const g=new Game({random:seeded(seed)}),input=seeded(seed*17),unlocks=[];
-  let next=0,goal=0,peak=0,kills=0,closeSeconds=0;
+  let next=0,goal=0,peak=0,kills=0,closeSeconds=0,denseSeconds=0;
   g.onEvent=e=>{
     if(e.type==='pickup'&&e.kind==='weapon'&&g.weaponLevel>unlocks.length)unlocks.push(g.wave);
     if(e.type==='kill'&&e.kind!=='boss'&&g.wave>=4&&g.wave<=10)kills++;
@@ -33,7 +33,11 @@ export function collectorRun({seed=1,hz=60}={}){
     const wave=g.wave;
     g.step(1/hz);
     peak=Math.max(peak,g.enemies.length);
-    if(!g.journey&&wave>=4&&wave<=10&&g.enemies.some(e=>e.z>-4))closeSeconds+=1/hz;
+    if(!g.journey&&wave>=4&&wave<=10){
+      if(g.enemies.some(e=>e.z>-4))closeSeconds+=1/hz;
+      const edge=6-weaponProfile(g.equippedLevel()).range;
+      if(g.enemies.filter(e=>e.z+e.radius>=edge).length>=6)denseSeconds+=1/hz;
+    }
   }
-  return {seed,hz,wave:g.wave,unlocks,peak,kills,closeSeconds:Math.round(closeSeconds)};
+  return {seed,hz,wave:g.wave,unlocks,peak,kills,denseSeconds:Math.round(denseSeconds),closeSeconds:Math.round(closeSeconds)};
 }

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEADLANE · 30 бойцов</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101b28;color:#fff;font:14px system-ui}
+iframe{width:390px;height:844px;border:0}main{display:flex;flex-wrap:wrap;justify-content:center;gap:15px}
+canvas{position:fixed;inset:0;width:100%;height:100%}output{white-space:pre-line;line-height:1.75}button{padding:10px;border:none;border-radius:8px;background:#ffc652;font-weight:bold}
+</style></head>
+<body><script type="module">
+const params=new URLSearchParams(location.search);
+const rockets=params.get('gun')==='rocket';
+if(window===top){
+  document.body.innerHTML='<main><aside><h3>30 бойцов · максимальный темп</h3><button>Повторить</button><p><output>Загрузка…</output></p></aside></main>';
+  if(rockets)document.querySelector('h3').textContent='30 бойцов · ракетницы';
+  const frame=document.createElement('iframe');
+  frame.title='Бой';
+  frame.src=location.href;
+  document.querySelector('main').prepend(frame);
+  document.querySelector('button').onclick=()=>frame.contentWindow.location.reload();
+}else{
+  const {Game}=await import('/core.js'),{GameScene}=await import('/scene.js');
+  const {seeded}=await import('./policies.js');
+  const canvas=document.createElement('canvas');
+  document.body.append(canvas);
+  const scene=new GameScene(canvas,()=>{},{pixelRatioOverride:3,quality:params.get('q')||'sharp',shadows:false});
+  await scene.ready;
+  let shots=0;
+  const game=new Game({random:seeded(2),onEvent:e=>{scene.event(e);if(e.type==='blast')scene.blast(e);if(e.type==='shoot')shots++;}});
+  game.start();
+  game.squad=30;game.weaponLevel=game.equippedWeapon=rockets?3:1;game.fireInterval=.36;
+  game.spawnBoss(game.bossQueue[0]);game.boss.hp=game.boss.maxHp=1e6;
+  game.boss.attack=Infinity;
+  game.enemies=game.enemies.filter(e=>e.wave>1);
+  game.spawnTimer=game.leftTimer=game.rightTimer=Infinity;
+  const samples=[],out=parent.document.querySelector('output');
+  let last=0,start=0,peak=0,tracers=0,calls=0,triangles=0,stepTime=0;
+  const gl=scene.renderer.getContext();
+  function frame(now){
+    const t=performance.now();
+    const delta=last?now-last:16.67;last=now;
+    // Fixed steps make the same number of effects and collisions at any screen rate.
+    game.boss.z=-19;
+    game.targetX=game.time%4<2.8?0:3.1;
+    game.step(1/60);
+    scene.render(game,1/60);
+    if(game.time>1){
+      if(!start)start=now;
+      else samples.push(delta);
+      stepTime+=performance.now()-t;
+      peak=Math.max(peak,game.bullets.length);
+      tracers=Math.max(tracers,scene.projectiles[rockets?'rocket':'machine'].core.count);
+      calls=Math.max(calls,scene.frameStats.calls);triangles=Math.max(triangles,scene.frameStats.triangles);
+    }
+    const done=samples.length>=240;
+    if(done||samples.length%30===0){
+      const p95=samples.slice().sort((a,b)=>a-b)[Math.floor(samples.length*.95)]||0;
+      out.textContent=[(done?'Готово':'Сбор данных')+' · '+samples.length+'/240',
+        'Буфер '+canvas.width+' × '+canvas.height,
+        'FPS '+(1000*samples.length/Math.max(1,now-start)).toFixed(1)+' · 95% кадров до '+p95.toFixed(1)+' мс',
+        'Время JS и отправки кадра '+(stepTime/(samples.length+1)).toFixed(2)+' мс',
+        'Вызовы '+calls+' · треугольники '+triangles,
+        'Залпы '+shots+' · пик снарядов '+peak,
+        (rockets?'Пик видимых ракет ':'Пик видимых трассеров ')+tracers,
+        'WebGL '+gl.getError()].join('\n');
+    }
+    if(!done)requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+</script></body></html>

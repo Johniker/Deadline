@@ -18,10 +18,13 @@ import {mountRanking} from '../dist/leaderboard-ui.js';
 test('sharp is retained on mobile and user choices override defaults',()=>{
   const values=new Map();
   const storage={get:(k,d)=>values.get(k)??d};
-  assert.deepEqual(loadSettings(storage,true),{enemyStyle:'classic',quality:'sharp',weather:true,shadows:false,limit:false});
+  assert.deepEqual(loadSettings(storage,true),{soundtrack:'classic',enemyStyle:'classic',quality:'sharp',weather:true,shadows:false,limit:false});
   assert.equal(loadSettings(storage,false).shadows,true);
+  assert.equal(loadSettings({get:()=> 'unknown'},false).soundtrack,'classic');
+  assert.equal(loadSettings({get:key=>key==='soundtrack'?'original':undefined},true).soundtrack,'original');
+  assert.equal(loadSettings({get:key=>key==='soundtrack'?'dusk':undefined},true).soundtrack,'dusk');
   for(const [k,v] of [['weather-enabled',false],['dynamic-shadows',true],['graphics-quality','economy'],['limit-fps',true]])values.set(k,v);
-  assert.deepEqual(loadSettings(storage,true),{enemyStyle:'classic',quality:'economy',weather:false,shadows:true,limit:true});
+  assert.deepEqual(loadSettings(storage,true),{soundtrack:'classic',enemyStyle:'classic',quality:'economy',weather:false,shadows:true,limit:true});
 });
 
 test('first load on a phone stays below 8 MB, with the original files available as fallback',()=>{
@@ -167,20 +170,24 @@ test('first loss asks for a nickname before replay, supports skipping and retry,
   assert.equal($('ranking').open,false);
 });
 
-test('classic mobs and bosses are the default, guardians follow the entire 12-wave route',()=>{
+test('classic mobs and bosses are the default, guardians follow the entire 15-wave route',()=>{
   assert.equal(new Game().enemyStyle,'classic');
-  assert.equal(loadSettings({get:key=>key==='enemy-style'?'worker':undefined},true).enemyStyle,'worker');
+  const writes=[];
+  const oldSettings={get:key=>key==='enemy-style'?'worker':undefined,set:(k,v)=>writes.push([k,v])};
+  assert.equal(loadSettings(oldSettings,true).enemyStyle,'classic');
+  assert.deepEqual(writes,[['enemy-style','classic']]);
+  assert.ok(initialCharacterNames(true).includes('overalls'));
   assert.equal(loadSettings({get:()=> 'unknown'},false).enemyStyle,'classic');
   assert.equal(loadSettings({get:key=>key==='enemy-style'?'guardians':undefined},true).enemyStyle,'guardians');
   assert.equal(BOSSES.length,8);
-  assert.equal(GUARDIANS.length,12);
-  assert.equal(new Set(GUARDIANS.map(b=>b.model)).size,12);
+  assert.equal(GUARDIANS.length,15);
+  assert.equal(new Set(GUARDIANS.map(b=>b.model)).size,15);
   for(let wave=1;wave<=25;wave++){
     const variant=bossForWave(wave,'guardians');
     assert.equal(variant.biome,biomeForWave(wave).id);
     assert.equal(variant.tier,(wave-1)%3);
     assert.equal(bossForWave(wave),BOSSES[(wave-1)%8]);
-    assert.equal(variant,GUARDIANS[(wave-1)%12]);
+    assert.equal(variant,GUARDIANS[(wave-1)%15]);
     assert.ok(variant.voice>=0&&variant.voice<8);
   }
   assert.deepEqual(initialCharacterNames(true,'guardians'),['survivor','rifle','fire-rate']);
@@ -195,7 +202,7 @@ test('switching in pause preserves damage, wave, queues, position and score',()=
   game.pause();
   const ids=()=>[game.boss,...game.bossQueue].map(b=>[b.id,b.wave,b.hp,b.z,b.attack]);
   const before=ids(),enemies=JSON.stringify(game.enemies);
-  for(const style of ['guardians','worker','classic']){
+  for(const style of ['guardians','classic']){
     game.setEnemyStyle(style);
     assert.deepEqual(ids(),before);
     assert.equal(game.mode,'paused');
@@ -320,6 +327,7 @@ test('guardian switch reuses the squad, retires previous batches and restores th
   assert.equal(oldGroup.parent,null);
   assert.equal(stage.library.crowds.survivor,survivor);
   let bytes=0;
+  const textures=new Set();
   for(const [i,b] of GUARDIANS.entries()){
     assert.equal(stage.kind({wave:i+1}),b.model);
     const rig=stage.rig(b),hand=rig.model.getObjectByName('LeftHand');
@@ -336,27 +344,42 @@ test('guardian switch reuses the squad, retires previous batches and restores th
     assert.ok(part.geometry.index.count<7500);
     for(const tex of [part.positionTexture,part.normalTexture]){
       assert.ok(tex.image.data.every(v=>(v&0x7c00)!==0x7c00));
-      bytes+=tex.image.data.byteLength;
+      if(!textures.has(tex))bytes+=tex.image.data.byteLength;
+      textures.add(tex);
     }
   }
+  assert.equal(textures.size,24);
   assert.ok(bytes<12_000_000);
-  await stage.switchStyle('worker');
-  assert.equal(stage.library.crowds.survivor,survivor);
-  const library=stage.library,worker=library.crowds['zombie-heavy'];
-  assert.equal(worker.parts.length,1);
-  assert.ok(library.assets['zombie-heavy'].scene.getObjectByName('RoadWorker05'));
-  assert.ok(!library.assets.bloater.creature);
+  await stage.switchStyle('classic');
+  const library=stage.library;
   assert.equal(library.assets.zombie,library.assets.overalls);
   assert.equal(library.assets['zombie-maimed'],library.assets.runner);
-  assert.equal(bossForWave(2,'worker'),bossForWave(2,'classic'));
-  for(const tex of [worker.parts[0].positionTexture,worker.parts[0].normalTexture]){
-    assert.ok(tex.image.data.byteLength<1_000_000);
-    assert.ok(tex.image.data.every(v=>(v&0x7c00)!==0x7c00));
+  for(const name of ['zombie','zombie-maimed','zombie-heavy']){
+    assert.ok(!library.assets[name].scene.getObjectByName('RoadWorker05'));
   }
-  await stage.switchStyle('classic');
   assert.equal(stage.library.assets['zombie-heavy'],stage.library.assets.bloater);
   assert.equal(stage.library.crowds.survivor,survivor);
   assert.equal(stage.kind({kind:'normal',id:1,wave:4}),'zombie');
   assert.equal(stage.rig(BOSSES[0]).placeholder,false);
   assert.equal(stage.batches[GUARDIANS[0].model],undefined);
+});
+
+test('forest and jungle crowd variants can share pose data with independent colours',async()=>{
+  const {makeCreature}=await import('../dist/creatures.js');
+  const variants=id=>GUARDIANS.filter(g=>g.biome===id).map(g=>makeCreature(g,true));
+  const forest=variants('forest'),jungle=variants('jungle');
+  for(const [tier,actor] of forest.entries()){
+    const source=jungle[tier];
+    const a=actor.scene.children[0].geometry,b=source.scene.children[0].geometry;
+    assert.deepEqual(a.index.array,b.index.array);
+    for(const k of ['position','skinIndex','skinWeight','normal','spark']){
+      assert.deepEqual(a.attributes[k].array,b.attributes[k].array);
+    }
+    assert.notDeepEqual(a.attributes.color.array,b.attributes.color.array);
+    for(const clip of actor.animations.filter(c=>['Idle','Run','Walk'].includes(c.name))){
+      const match=source.animations.find(c=>c.name===clip.name);
+      assert.equal(clip.duration,match.duration);
+      assert.deepEqual(clip.tracks,match.tracks);
+    }
+  }
 });

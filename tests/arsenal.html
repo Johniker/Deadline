@@ -22,9 +22,9 @@ button:hover{border-color:white}button:disabled{opacity:.55}
 <header><strong id="status">Загрузка</strong><small>Пробный бой · одинаковые усиления · без рейтинга</small></header>
 <footer><nav aria-label="Оружие"></nav><small>Двигай отряд мышью или пальцем. Выбери оружие для нового боя.</small></footer>
 <script type="module">
-import {Game,WEAPONS} from '/core.js?v=0.38';
-import {GameScene} from '/scene.js?v=0.38';
-import {AudioEngine} from '/audio.js?v=0.37';
+import {Game,WEAPONS,pulseInterval} from '/core.js?v=0.46';
+import {GameScene} from '/scene.js?v=0.46';
+import {AudioEngine,combatAudioState} from '/audio.js?v=0.46';
 import {seeded} from './policies.js';
 const canvas=document.querySelector('canvas'),status=document.querySelector('#status'),nav=document.querySelector('nav');
 const scene=new GameScene(canvas,p=>{status.textContent='Загрузка '+Math.floor(100*p)+'%'});
@@ -36,7 +36,7 @@ function start(index){
   game=new Game({random:seeded(71),onEvent:e=>{
     scene.event(e);
     if(e.type==='blast')scene.blast(e);
-    if(e.type==='shoot')audio.event(e);
+    if(e.type==='shoot'||e.type==='impact')audio.event(e);
   }});
   game.start();
   Object.assign(game,{wave:7,squad:10,fireInterval:.45,weaponLevel:index,equippedWeapon:index,
@@ -47,7 +47,7 @@ function start(index){
   }
   for(const [i,b] of [...nav.children].entries())b.setAttribute('aria-pressed',String(i===index));
 }
-function choose(index){audio.unlock();start(index);}
+function choose(index){audio.unlock();start(index);audio.sync(combatAudioState(game,'dusk'));}
 for(const [i,w] of WEAPONS.entries()){
   const b=document.createElement('button');b.textContent=(i+1)+' · '+w.label;b.disabled=true;
   b.style.setProperty('--tone','#'+w.color.toString(16).padStart(6,'0'));
@@ -75,9 +75,11 @@ function frame(now){
       accumulator-=step;
     }
     if(!game.enemies.length)game.pause();
+    if(audio.ctx)audio.sync(combatAudioState(game,'dusk'));
   }
   scene.render(game,dt);
-  const title=(game.mode==='playing'?'':'Итог · ')+WEAPONS[slot].name+' · '+game.kills+' / 54 · '+game.time.toFixed(1)+' с';
+  const period=Math.round(1000*pulseInterval(game.fireInterval,WEAPONS[slot].profile));
+  const title=(game.mode==='playing'?'':'Итог · ')+WEAPONS[slot].name+' · '+period+' мс · '+game.kills+' / 54 · '+game.time.toFixed(1)+' с';
   if(status.textContent!==title)status.textContent=title;
   requestAnimationFrame(frame);
 }

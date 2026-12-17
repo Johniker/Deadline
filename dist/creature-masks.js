@@ -231,19 +231,19 @@ export function glacier(a,p){
 export function grove(a,p){
   const {sweep,plate,bind,gem,small}=a;
   const {tier:t,base,trim,deep,eyes,accent}=p;
-  const wood=0x9b5431,leaf=0x43b968;
+  const wood=p.night?0x483955:0x9b5431,leaf=p.night?0x245d78:0x43b968;
   function frond(s,x,y,z,dx,dy,w,c,vein=false){
     const row=(v,r,m)=>[s*(x+dx*v),y+dy*v+Math.sin(v*Math.PI)*8,z+v*5,r,m];
     sweep(c,[row(0,w*.31,.33),row(.42,w,1.08),row(.71,w*.74,1.26),row(1,.22,1.45)],small?5:8,.37);
     if(!small&&vein){
-      sweep(0xd2df62,[0,.4,.7,.95].map((v,i)=>{const a=row(v,1.35-v,1);a[2]+=[1,.37*w,.3*w,.5][i];return a;}),5);
+      sweep(p.night?trim:0xd2df62,[0,.4,.7,.95].map((v,i)=>{const a=row(v,1.35-v,1);a[2]+=[1,.37*w,.3*w,.5][i];return a;}),5);
     }
   }
   function bloom(s,x,y,z,r){
     for(let i=0;i<6;i++){
       const theta=i*Math.PI/3;
       const row=(u,w)=>[s*(x+r*u*Math.cos(theta)),y+r*u*Math.sin(theta),z+u*5,w*r];
-      sweep(i%2?0xf6425a:0xff9358,[row(0,.15),row(.62,.42),row(1,.04)],6,.52);
+      sweep(p.night?(i%2?accent:0x875adb):i%2?0xf6425a:0xff9358,[row(0,.15),row(.62,.42),row(1,.04)],6,.52);
     }
     gem(eyes,s*x,y,6,6,z+5,4,1.12);
   }
@@ -251,14 +251,14 @@ export function grove(a,p){
     bind('Chest');
     for(let j=0;j<(small?2:4);j++){
       const y=116+j*9;
-      sweep(j%2?wood:0xb76c37,mirror(s,[[4,y-8,26,6,.56],[19,y,29,7],[31,y+6,23,5],[37,y+12,17,.4]]),7,.58);
+      sweep(j%2?wood:p.night?base:0xb76c37,mirror(s,[[4,y-8,26,6,.56],[19,y,29,7],[31,y+6,23,5],[37,y+12,17,.4]]),7,.58);
     }
     bind((s===1?'Left':'Right')+'Arm','Chest',.76);
     for(let j=0;j<(small?3:7);j++){
       const angle=(j/(small?2:6))*1.65-.57;
       frond(s,36,149,7+j*2,53*Math.cos(angle),48*Math.sin(angle),11,j%2?leaf:base,j%2);
     }
-    frond(s,34,158,24,34,-27,13,0x71be40,true);
+    frond(s,34,158,24,34,-27,13,p.night?accent:0x71be40,true);
     if(t>0)bloom(s,49,157,31,t===1?22:14);
     else frond(s,42,156,15,23,42,10,accent,true);
     if(t===2){

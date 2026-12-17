@@ -1,19 +1,38 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DEADLANE — проверка прохождения</title><link rel="stylesheet" href="/dist/style.css?v=0.29"><style>.qa{position:fixed;top:15px;left:20px;right:20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font:13px Arial;color:#d4e5cf}.qa button{background:#d5fa58;padding:10px 14px;color:#18221b}.qa small{color:#a6bcb5;display:block;margin-top:8px}.facts{position:fixed;bottom:15px;left:20px;right:20px;display:flex;gap:18px;flex-wrap:wrap;font:14px Arial}.facts b{color:#d5fa58}.boss:empty{display:none}.boss{position:fixed;top:95px;left:50%;transform:translateX(-50%);color:#f4a1b4;background:#122229d9;padding:10px;font:14px Arial}</style></head><body><canvas id="game"></canvas><div class="qa"><div><b>ПРОВЕРКА ПРОХОЖДЕНИЯ · СКОРОСТЬ 1×</b><small>Обычные правила · автоматический старт до контрольной волны, далее ручное управление</small></div><button id="pause">Пауза</button><button id="control">Управление: авто</button><button id="weapon">Оружие · Q / 1–7</button></div><div id="boss" class="boss"></div><div class="facts"><b id="wave"></b><span id="time"></span><span id="squad"></span><span id="hp"></span><span id="loss"></span><span id="missed"></span><b id="status"></b></div><script type="module">
-import {Game,weaponName,waveConfig} from '/dist/core.js?v=0.38';
-import {GameScene} from '/dist/scene.js?v=0.38';
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DEADLANE — проверка прохождения</title><link rel="stylesheet" href="/dist/style.css?v=0.29"><style>.qa{position:fixed;top:15px;left:20px;right:20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font:13px Arial;color:#d4e5cf}.qa button{background:#d5fa58;padding:10px 14px;color:#18221b}.qa small{color:#a6bcb5;display:block;margin-top:8px}.facts{position:fixed;bottom:15px;left:20px;right:20px;display:flex;gap:18px;flex-wrap:wrap;font:14px Arial}.facts b{color:#d5fa58}.boss:empty{display:none}.boss{position:fixed;top:95px;left:50%;transform:translateX(-50%);color:#f4a1b4;background:#122229d9;padding:10px;font:14px Arial}</style></head><body><canvas id="game"></canvas><div class="qa"><div><b>ПРОВЕРКА ПРОХОЖДЕНИЯ · СКОРОСТЬ 1×</b><small>Обычные правила · автоматический старт до контрольной волны, далее ручное управление</small></div><button id="sound">Включить звук</button><button id="pause">Пауза</button><button id="control">Управление: авто</button><button id="weapon">Оружие · Q / 1–7</button></div><div id="boss" class="boss"></div><div class="facts"><b id="wave"></b><span id="time"></span><span id="squad"></span><span id="hp"></span><span id="loss"></span><span id="missed"></span><b id="status"></b><span id="mix"></span></div><script type="module">
+import {Game,weaponName,waveConfig} from '/dist/core.js?v=0.49';
+import {GameScene} from '/dist/scene.js?v=0.49';
+import {AudioEngine,combatAudioState} from '/dist/audio.js?v=0.49';
 import {seeded,createTacticalController} from './policies.js';
 const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),hold=Number(params.get('hold')??7),seed=Number(params.get('seed')||1),controller=createTacticalController();
+const audio=new AudioEngine(),soundtrack=params.get('soundtrack'),demo=params.get('auto')==='1';
+audio.enabled=false;
 const scene=new GameScene($('game'));let checkpoints=[],bossAt=0;
-const onEvent=e=>{scene.event(e);if(e.type==='blast')scene.blast(e);if(e.type==='boss')bossAt=game.time;if(e.type==='bossDefeated')checkpoints.push({wave:e.wave,time:Math.round(game.time),hp:game.hp,squad:game.squad,losses:game.casualties,missed:game.targetsMissed,bossSeconds:Math.round(game.time-bossAt)});};
+const onEvent=e=>{scene.event(e);if(audio.enabled)audio.event(e);if(e.type==='blast')scene.blast(e);if(e.type==='boss')bossAt=game.time;if(e.type==='bossDefeated')checkpoints.push({wave:e.wave,time:Math.round(game.time),hp:game.hp,squad:game.squad,losses:game.casualties,missed:game.targetsMissed,bossSeconds:Math.round(game.time-bossAt)});};
 await scene.ready;const game=new Game({random:seeded(seed),onEvent});game.start();
 const from=Number(params.get('from')||1);let replayDecision=0;
 if(from>1){game.onEvent=()=>{};while(game.mode==='playing'&&game.wave<from&&game.time<650){if(game.time>=replayDecision){game.targetX=controller(game);replayDecision=game.time+.3;}game.step(1/60);}game.onEvent=onEvent;game.pause();document.querySelector('.qa small').textContent='Повтор естественно заработанного состояния · далее ручной бой · здоровье, отряд и урон не добавляются';}
-let auto=from===1,held=from>1,goal=false,accumulator=0,last=performance.now(),nextDecision=replayDecision;
+if(demo)document.querySelector('.qa small').textContent='Автозабег без записи в рейтинг · включите звук, чтобы услышать бой';
+$('sound').onclick=()=>{
+ audio.enabled=!audio.enabled;
+ if(audio.enabled){
+   if(demo&&game.mode==='paused')game.resume();
+   audio.sync(combatAudioState(game,soundtrack));audio.unlock();
+ }
+ $('sound').textContent=audio.enabled?'Выключить звук':'Включить звук';
+};
+document.addEventListener('visibilitychange',()=>audio.setForeground(!document.hidden));
+window.addEventListener('pagehide',()=>audio.dispose());
+let auto=from===1||demo,held=from>1,goal=false,accumulator=0,last=performance.now(),nextDecision=replayDecision;
 function update(){
+ if(audio.enabled){
+   audio.sync(combatAudioState(game,soundtrack));
+   const mix=audio.diagnostics;
+   $('mix').textContent=(game.journey?'Перебежка · ':'')+(mix.title||'…')+' · '+(mix.bpm||'…')+' BPM';
+ }else $('mix').textContent='';
  $('wave').textContent='ВОЛНА '+game.wave;$('time').textContent=Math.floor(game.time)+' с';$('squad').textContent='Отряд '+game.squad+(game.reserve?' + '+game.reserve:'');$('hp').textContent='Здоровье '+game.hp;$('loss').textContent='Потери '+game.casualties;$('missed').textContent='Пропущено '+game.targetsMissed;$('weapon').textContent=weaponName(game.equippedLevel());$('control').textContent='Управление: '+(auto?'авто':'вручную');$('pause').textContent=game.mode==='paused'?'Продолжить':'Пауза';$('status').textContent=goal?'ВОСЬМАЯ ВОЛНА ДОСТИГНУТА':game.mode==='lost'?'ОТРЯД ПОТЕРЯН':game.mode==='paused'?'ПАУЗА':auto?'АВТО · РЕШЕНИЯ КАЖДЫЕ 0,3 С':'РУЧНОЙ БОЙ';$('boss').textContent=game.boss?'БОСС '+Math.ceil(game.boss.hp/game.boss.maxHp*100)+'% · '+Math.ceil((5.5-game.boss.z)/waveConfig(game.wave).bossSpeed)+' С ДО РУБЕЖА':'';
 }
 setInterval(()=>{const now=performance.now();accumulator+=game.mode==='playing'?Math.min(1,(now-last)/1000):0;last=now;while(accumulator>=1/60&&game.mode==='playing'){if(auto&&game.time>=nextDecision){game.targetX=controller(game);nextDecision=game.time+.3;}game.step(1/60);accumulator-=1/60;if(hold&&!held&&game.wave>=hold){held=true;auto=false;game.pause();}else if(hold&&held&&!goal&&game.wave>=8){goal=true;game.pause();}if(game.time>=650)game.pause();}update();},50);
 const aim=e=>{if(!auto){game.targetX=scene.pointerX(e.clientX);$('game').setAttribute('aria-label','Прицел: '+game.targetX.toFixed(2));}};$('game').addEventListener('pointermove',aim);$('game').addEventListener('pointerdown',aim);
 $('pause').onclick=()=>game.mode==='paused'?game.resume():game.pause();$('control').onclick=()=>{auto=!auto;nextDecision=game.time;};$('weapon').onclick=()=>game.cycleWeapon();document.addEventListener('keydown',e=>{if(e.code==='KeyQ')game.cycleWeapon();if(/^Digit[1-7]$/.test(e.code))game.selectWeapon(Number(e.code.slice(-1))-1);});
-let previous=performance.now();function render(now){scene.render(game,Math.min(.05,(now-previous)/1000));previous=now;requestAnimationFrame(render);}requestAnimationFrame(render);update();
+let previous=performance.now();function render(now){scene.render(game,Math.min(.05,(now-previous)/1000),audio.beat);previous=now;requestAnimationFrame(render);}requestAnimationFrame(render);update();
 </script></body></html>

@@ -6,6 +6,35 @@ import {natureDepth} from '../dist/nature.js';
 import {readFileSync} from 'node:fs';
 import {stones,architecture} from '../dist/art-geometry.js';
 import * as T from '../dist/vendor/three.module.js';
+test('both continuous guardrails are instanced, unlit by lamps and aligned across every arrival',async()=>{
+  const {buildGuardrails}=await import('../dist/environment.js');
+  const {JOURNEY}=await import('../dist/journey.js');
+  const {TRACK}=await import('../dist/track.js');
+  const root=new T.Group(),rails=buildGuardrails(root);
+  assert.equal(rails.children.length,4);
+  assert.ok(rails.children.every(o=>o.isInstancedMesh));
+  const triangles=rails.children.reduce((sum,m)=>sum+m.count*(m.geometry.index??m.geometry.attributes.position).count/3,0);
+  assert.ok(triangles<13000);
+  const parts=[];
+  for(const mesh of rails.children)for(let i=0;i<mesh.count;i++){
+    const m=new T.Matrix4();mesh.getMatrixAt(i,m);
+    parts.push({x:m.elements[12],z:m.elements[14],h:m.elements[5],depth:m.elements[10]});
+  }
+  for(const side of [-1,1]){
+    const edge=parts.filter(p=>Math.sign(p.x)===side);
+    const continuous=edge.filter(p=>p.depth>10);
+    assert.equal(continuous.length,2);
+    for(const rail of continuous){
+      assert.equal(rail.z-rail.depth/2,TRACK.roadStart);
+      assert.equal(rail.z+rail.depth/2,28);
+    }
+    const posts=edge.filter(p=>p.h>1).map(p=>p.z);
+    assert.equal(posts.length,100);
+    for(let i=1;i<posts.length;i++)assert.equal(posts[i]-posts[i-1],4.5);
+    for(const z of posts.slice(28))assert.ok(posts.includes(z-JOURNEY.regionLength));
+  }
+});
+
 test('new forest assets fit the tree corridor and keep a bounded triangle budget',()=>{
  for(const pine of [false,true]){const asset=createForestAsset(pine),box=new T.Box3().setFromObject(asset.scene);let triangles=0;asset.scene.traverse(m=>{if(m.isMesh)triangles+=m.geometry.attributes.position.count/3;});assert.ok(triangles<3000);assert.ok(box.max.y>7&&box.min.y>-.1);assert.ok(Math.max(Math.abs(box.min.x),box.max.x,Math.abs(box.min.z),box.max.z)/(box.max.y-box.min.y)<.65);assert.equal(asset.scene.children[1].material.transparent,false);}
 });
@@ -17,23 +46,23 @@ test('carved stones and architectural bevels have finite bounds and valid surfac
 });
 
 test('alpha-cut foliage uses the same atlas and cutoff in its depth pass',()=>{const atlas=new T.Texture(),surface=createForestAsset(true,atlas).scene.children[1].material,depth=natureDepth([0,8],surface);assert.equal(surface.map,atlas);assert.ok(surface.alphaTest>.3);assert.equal(surface.transparent,false);assert.equal(depth.map,atlas);assert.equal(depth.alphaTest,surface.alphaTest);assert.equal(depth.side,surface.side);const bytes=readFileSync(new URL('../dist/assets/models/foliage-atlas-v23.png',import.meta.url));assert.equal(bytes[25],6);assert.equal(bytes.readUInt32BE(16)%2,0);assert.equal(bytes.readUInt32BE(20)%2,0);});
-test('scenery islands are deterministic, asymmetric and keep the playable road clear',()=>{for(const kind of ['desert','snow','jungle']){const points=natureLayout(kind);assert.deepEqual(points,natureLayout(kind));assert.ok(points.length<(kind==='jungle'?900:500));for(const p of points){assert.ok(Number.isFinite(p.x)&&Number.isFinite(p.z)&&p.size>0);assert.ok(Math.abs(p.x)-p.radius>=8.14);}const left=points.filter(p=>p.x<0).map(p=>p.z),right=points.filter(p=>p.x>0).map(p=>p.z);assert.notDeepEqual(left,right);const trees=points.filter(p=>['oak','pine','palm'].includes(p.type)&&p.x>0).map(p=>p.z).sort((a,b)=>a-b),gaps=trees.slice(1).map((z,i)=>z-trees[i]);assert.ok(Math.max(...gaps)>Math.min(...gaps)*4);}});
+test('scenery islands are deterministic, asymmetric and keep the playable road clear',()=>{for(const kind of ['desert','snow','jungle','forest']){const points=natureLayout(kind);assert.deepEqual(points,natureLayout(kind));assert.ok(points.length<(['jungle','forest'].includes(kind)?900:500));for(const p of points){assert.ok(Number.isFinite(p.x)&&Number.isFinite(p.z)&&p.size>0);assert.ok(Math.abs(p.x)-p.radius>=8.14);}const left=points.filter(p=>p.x<0).map(p=>p.z),right=points.filter(p=>p.x>0).map(p=>p.z);assert.notDeepEqual(left,right);const trees=points.filter(p=>['oak','pine','palm'].includes(p.type)&&p.x>0).map(p=>p.z).sort((a,b)=>a-b),gaps=trees.slice(1).map((z,i)=>z-trees[i]);assert.ok(Math.max(...gaps)>Math.min(...gaps)*4);}});
 
 test('city trees clear the complete building and pavilion footprints',async()=>{const {cityPlantings,cityObstacles,clearsBuilding}=await import('../dist/city-layout.js'),trees=cityPlantings(),obstacles=cityObstacles();assert.equal(trees.length,12);assert.ok(obstacles.some(b=>!clearsBuilding(-9.3,15,2.73,b)));for(const t of trees)for(const b of obstacles)assert.ok(clearsBuilding(t.x,t.z,t.radius,b));});
 test('wetland basins lie below their waterline, keep the road dry and do not contain tree trunks',async()=>{const {MARSHES,marshWaterY,terrainHeight}=await import('../dist/terrain-shape.js');for(const p of MARSHES){assert.ok(Math.abs(p.x)-p.rx*1.12>10);assert.ok(terrainHeight('jungle',p.x,p.z)<marshWaterY(p)-.4);}for(let z=-240;z<20;z++)for(const x of [-7,0,7])assert.equal(terrainHeight('jungle',x,z),-.5);for(const p of natureLayout('jungle').filter(p=>['oak','palm','rock'].includes(p.type)))for(const m of MARSHES)assert.ok(Math.hypot((p.x-m.x)/(m.rx*1.12+p.radius),(p.z-m.z)/(m.rz*1.12+p.radius))>=1);});
 test('water and shore surfaces face upwards and use no additional shadow passes',async()=>{const {MARSHES}=await import('../dist/terrain-shape.js'),{marshGeometry,buildMarshes}=await import('../dist/wetlands.js');for(const p of MARSHES)for(const shore of [false,true]){const g=marshGeometry(p,shore),n=g.attributes.normal;for(let i=0;i<n.count;i++)assert.ok(n.getY(i)>0);assert.ok(g.index.count/3<1000);}const group=new T.Group();buildMarshes(group,{value:0});for(const m of group.children){assert.equal(m.castShadow,false);assert.equal(m.material.transparent,false);}});
 
-test('tree trunks do not emerge through decorative boulders',()=>{for(const kind of ['desert','snow','jungle']){const points=natureLayout(kind),rocks=points.filter(p=>p.type==='rock');for(const t of points.filter(p=>['oak','palm','pine','sapling'].includes(p.type)))for(const r of rocks)assert.ok(Math.hypot(t.x-r.x,t.z-r.z)>r.radius+t.size*.085+.25);}});
+test('tree trunks do not emerge through decorative boulders',()=>{for(const kind of ['desert','snow','jungle','forest']){const points=natureLayout(kind),rocks=points.filter(p=>p.type==='rock');for(const t of points.filter(p=>['oak','palm','pine','sapling'].includes(p.type)))for(const r of rocks)assert.ok(Math.hypot(t.x-r.x,t.z-r.z)>r.radius+t.size*.085+.25);}});
 
 
 test('biome seams have ragged feathered edges, full coverage at both ends and a bounded road-free mesh',async()=>{
  const {seamWeight,BLEND_HALF,blendGeometry}=await import('../dist/region-blend.js');
  const edge=-84,weights=[];for(let x=-160;x<=160;x+=2){assert.equal(seamWeight(x,edge+BLEND_HALF,edge),0);assert.equal(seamWeight(x,edge-BLEND_HALF,edge),1);weights.push(seamWeight(x,edge,edge));}assert.ok(Math.max(...weights)-Math.min(...weights)>.3);
- for(const [a,b]of [['city','desert'],['desert','snow'],['snow','jungle'],['jungle','city']]){const g=blendGeometry(a,b,edge),p=g.attributes.position;assert.ok(g.index.count/3<=7200);for(let i=0;i<p.count;i++){assert.ok(Math.abs(p.getX(i))>=6.699);assert.ok(g.attributes.normal.getY(i)>0);for(let j=0;j<3;j++)assert.ok(Number.isFinite(p.array[i*3+j]));}g.dispose();}
+ for(const [a,b]of [['city','desert'],['desert','snow'],['snow','jungle'],['jungle','forest'],['forest','city']]){const g=blendGeometry(a,b,edge),p=g.attributes.position;assert.ok(g.index.count/3<=7200);for(let i=0;i<p.count;i++){assert.ok(Math.abs(p.getX(i))>=6.699);assert.ok(g.attributes.normal.getY(i)>0);for(let j=0;j<3;j++)assert.ok(Number.isFinite(p.array[i*3+j]));}g.dispose();}
 });
 test('seam terrain samples the actual triangulated ground rather than a different smooth height field',async()=>{
  const {regionHeight}=await import('../dist/region-blend.js'),{terrainHeight,TERRAIN_X}=await import('../dist/terrain-shape.js'),g=new T.PlaneGeometry(330,470,TERRAIN_X.length-1,144),p=g.attributes.position,original=p.array.slice();
- for(const kind of ['desert','snow','jungle']){for(let i=0;i<p.count;i++){const x=TERRAIN_X[i%TERRAIN_X.length],z=original[i*3+1]-195;p.setXYZ(i,x,terrainHeight(kind,x,z),z);}const ray=new T.Ray(),hit=new T.Vector3();for(const [x,z]of [[9.13,-80.27],[27.2,-162.6],[-63.91,-190.14],[-116.3,-350.4],[132.8,-73.9],[158.5,-50.2]]){ray.set(new T.Vector3(x,80,z),new T.Vector3(0,-1,0));let y=null;for(let i=0;i<g.index.count;i+=3){const v=[0,1,2].map(j=>new T.Vector3().fromBufferAttribute(p,g.index.array[i+j]));if(ray.intersectTriangle(...v,false,hit)){y=hit.y;break;}}assert.notEqual(y,null);assert.ok(Math.abs(regionHeight(kind,x,z)-y)<.0001);}}
+ for(const kind of ['desert','snow','jungle','forest']){for(let i=0;i<p.count;i++){const x=TERRAIN_X[i%TERRAIN_X.length],z=original[i*3+1]-195;p.setXYZ(i,x,terrainHeight(kind,x,z),z);}const ray=new T.Ray(),hit=new T.Vector3();for(const [x,z]of [[9.13,-80.27],[27.2,-162.6],[-63.91,-190.14],[-116.3,-350.4],[132.8,-73.9],[158.5,-50.2]]){ray.set(new T.Vector3(x,80,z),new T.Vector3(0,-1,0));let y=null;for(let i=0;i<g.index.count;i+=3){const v=[0,1,2].map(j=>new T.Vector3().fromBufferAttribute(p,g.index.array[i+j]));if(ray.intersectTriangle(...v,false,hit)){y=hit.y;break;}}assert.notEqual(y,null);assert.ok(Math.abs(regionHeight(kind,x,z)-y)<.0001);}}
  g.dispose();
 });
 test('the biome blend reuses textures and geometry between frames, and replaces geometry only when the region moves',async()=>{
@@ -51,7 +80,7 @@ test('recruit foot shadow clears the platform top and does not dispose the share
 
 test('clipped hill joins match the full ground polyline between vertices, on both sides and with translated regions',async()=>{
  const {blendGeometry,regionHeight,BLEND_HALF}=await import('../dist/region-blend.js');
- for(const [a,b]of [['city','desert'],['desert','snow'],['snow','jungle'],['jungle','city']])for(const shift of [0,2.19]){const edge=-84-shift,offsetA=84-shift,offsetB=edge+42,g=blendGeometry(a,b,edge,offsetA,offsetB),p=g.attributes.position;
+ for(const [a,b]of [['city','desert'],['desert','snow'],['snow','jungle'],['jungle','forest'],['forest','city']])for(const shift of [0,2.19]){const edge=-84-shift,offsetA=84-shift,offsetB=edge+42,g=blendGeometry(a,b,edge,offsetA,offsetB),p=g.attributes.position;
  for(const [kind,z,offset]of [[b,edge-BLEND_HALF,offsetB],[a,edge+BLEND_HALF,offsetA]])for(const side of [-1,1]){const row=[];for(let i=0;i<p.count;i++)if(Math.abs(p.getZ(i)-z)<.0001&&Math.sign(p.getX(i))===side)row.push([p.getX(i),p.getY(i)]);row.sort((a,b)=>a[0]-b[0]);for(let i=1;i<row.length;i++){if(kind==='city'&&row[i][0]-row[i-1][0]<.001)continue;for(const t of [.25,.5,.75]){const x=row[i-1][0]*(1-t)+row[i][0]*t,y=row[i-1][1]*(1-t)+row[i][1]*t;assert.ok(Math.abs(y-regionHeight(kind,x,z-offset))<.00003,kind+' open hill join at '+x);}}}g.dispose();}
 });
 test('ragged texture edges do not change pattern when arrival rebases the world',async()=>{const {seamWeight}=await import('../dist/region-blend.js');for(let x=-160;x<=160;x+=3.1)for(let z=-220;z< -200;z+=.7)assert.ok(Math.abs(seamWeight(x,z,-210)-seamWeight(x,z+126,-84))<1e-12);});

@@ -1,11 +1,23 @@
 import {CrowdAmbience,CROWD_BANK,crowdProfile} from './crowd-audio.js?v=0.29';
 export {CROWD_BANK,crowdProfile};
-import {makeShot,SHOT_SPECS} from './sound-design.js?v=0.37';
-import {AdaptiveMusic,AUDIO_DEFAULTS} from './music.js?v=0.31';
+import {weaponProfile} from './core.js?v=0.49';
+import {makeBattleCue,makeDrum,makeShot,SHOT_SPECS} from './sound-design.js?v=0.46';
+import {AdaptiveMusic,AUDIO_DEFAULTS} from './music.js?v=0.49';
 export const VOICE_BANK=Array.from({length:8},(_,i)=>({roar:`boss-${i+1}.wav`,attack:`boss-attack-${i+1}.wav`,death:'boss-death.wav'}));
 const clamp=value=>Math.max(0,Math.min(1,Number(value)||0));
 function fade(param,value,time,constant=.035){param.cancelScheduledValues(time);param.setValueAtTime(param.value,time);param.setTargetAtTime(value,time,constant);}
+export function combatAudioState(game,soundtrack){
+  // Rotating sections keep up the machine-gun rhythm even when each
+  // individual launcher needs longer to reload.
+  const weapon=weaponProfile(game.equippedLevel());
+  return {
+    mode:game.mode,soundtrack,wave:game.wave,boss:!!game.boss,journey:!!game.journey,
+    baseInterval:game.fireInterval,interval:game.fireInterval*(weapon.groups ? weaponProfile(1).cadence : weapon.cadence),
+    danger:game.hazards.some(h=>!h.fired),crowd:crowdProfile(game.journey?[]:game.enemies,game.mode)
+  };
+}
 export class AudioEngine{
+  get beat(){return this.enabled&&this.foreground&&this.musicVolume>0?this.music?.beat??null:null;}
   get enabled(){return this._enabled;}
   set enabled(value){this._enabled=!!value;this.applyMaster();}
   get musicVolume(){return this._musicVolume;}
@@ -15,6 +27,7 @@ export class AudioEngine{
   get hordeVolume(){return this._hordeVolume;}
   set hordeVolume(value){this._hordeVolume=clamp(value);if(this.crowdGain)fade(this.crowdGain.gain,this._hordeVolume*this.effectsVolume,this.ctx.currentTime,.07);}
   constructor(){
+    this.percussion={};this.rewards=new Set();this.accents=new Set();this.nextAccent=0;
     this._enabled=true;this._musicVolume=AUDIO_DEFAULTS.music;this._effectsVolume=AUDIO_DEFAULTS.effects;this._hordeVolume=AUDIO_DEFAULTS.horde;this.foreground=true;this.lastShot=-Infinity;this.lastImpact=-Infinity;this.buffers={};this.shotBuffers={};this.shotCounts={};this.shots=new Set();this.feet=new Set();this.footCount=0;this.nextFoot=0;this.tones=new Set();this.state={mode:'menu'};
   }
   applyMaster(){if(this.master)fade(this.master.gain,this.enabled&&this.foreground?.65:0,this.ctx.currentTime,.035);}
@@ -42,20 +55,82 @@ export class AudioEngine{
       this.effectsGain=this.ctx.createGain();this.effectsGain.gain.value=this.effectsVolume;const softener=this.ctx.createBiquadFilter();softener.type='lowpass';softener.frequency.value=5600;softener.Q.value=.4;this.effectsGain.connect(softener);softener.connect(this.master);
       this.voiceGain=this.ctx.createGain();this.voiceGain.gain.value=this.effectsVolume;this.voiceGain.connect(this.master);this.crowdGain=this.ctx.createGain();this.crowdGain.gain.value=this.hordeVolume*this.effectsVolume;this.crowdGain.connect(this.master);this.crowd=new CrowdAmbience(this.ctx,this.crowdGain,name=>this.buffers[name]);this.crowd.setState(this.state.mode,this.state.crowd||crowdProfile([]));
       this.musicGain=this.ctx.createGain();this.musicGain.gain.value=this.musicVolume;this.musicDuck=this.ctx.createGain();this.musicGain.connect(this.musicDuck);this.musicDuck.connect(this.master);
-      for(const kind of Object.keys(SHOT_SPECS))this.shotBuffers[kind]=Array.from({length:3},(_,variant)=>{const data=makeShot(kind,variant,this.ctx.sampleRate),buffer=this.ctx.createBuffer(1,data.length,this.ctx.sampleRate);buffer.copyToChannel(data,0);return buffer;});
+      // Build short effects at 24 kHz. The effects bus rolls off above 5.6 kHz.
+      const rate=Math.min(24000,this.ctx.sampleRate);
+      const cache=data=>{
+        const buffer=this.ctx.createBuffer(1,data.length,rate);
+        buffer.copyToChannel(data,0);return buffer;
+      };
+      for(const kind of Object.keys(SHOT_SPECS))
+        this.shotBuffers[kind]=Array.from({length:3},(_,i)=>cache(makeShot(kind,i,rate)));
+      this.percussion.rim=cache(makeDrum('rim',rate));
+      for(const kind of ['hit','heavy','break','join','equip'])
+        this.percussion[kind]=cache(makeBattleCue(kind,0,rate));
       this.decoded=this.loadVoices().catch(error=>console.warn(error));
       this.music=new AdaptiveMusic(this.ctx,this.musicGain);this.music.setForeground(this.foreground);this.music.setState(this.state);this.footTimer=setInterval(()=>this.runningStep(),90);
     }
     if(this.foreground&&this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});
   }
-  sync(state){this.state={...state};this.music?.setState(this.state);this.crowd?.setState(state.mode,state.crowd||crowdProfile([]));}
+  sync(state){
+    if(state.mode!=='playing'&&this.state.mode==='playing')this.stopCues();
+    this.state={...state};
+    this.music?.setState(this.state);
+    this.crowd?.setState(state.mode,state.crowd||crowdProfile([]));
+  }
   setForeground(value){
     this.foreground=!!value;this.music?.setForeground(this.foreground);this.applyMaster();clearTimeout(this.suspendTimer);
     if(!this.ctx)return;
     if(this.foreground){this.crowd?.setState(this.state.mode,this.state.crowd||crowdProfile([]));if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});}
-    else{for(const shot of this.shots)shot.stop();this.stopVoice();this.crowd?.suspend();this.suspendTimer=setTimeout(()=>{if(!this.foreground)this.ctx.suspend().catch(()=>{});},130);}
+    else{this.stopCues();for(const shot of this.shots)shot.stop();this.stopVoice();this.crowd?.suspend();this.suspendTimer=setTimeout(()=>{if(!this.foreground)this.ctx.suspend().catch(()=>{});},130);}
   }
-  runningStep(){if(!this.state.journey||this.state.mode!=='playing'||!this.enabled||!this.foreground||this.ctx?.state!=='running'||this.effectsVolume===0)return;const t=this.ctx.currentTime;if(t<this.nextFoot||this.feet.size>=2)return;this.nextFoot=t+.24;const index=this.footCount++%3,source=this.ctx.createBufferSource(),gain=this.ctx.createGain();source.buffer=this.crowd.steps[index];source.playbackRate.value=1.25;gain.gain.value=.065;source.connect(gain);gain.connect(this.effectsGain);this.feet.add(source);source.onended=()=>{this.feet.delete(source);source.disconnect();gain.disconnect();};source.start();}
+  stopCues(){
+    for(const group of [this.feet,this.accents,this.rewards])for(const source of group)source.stop();
+    this.nextFoot=this.nextAccent=0;
+  }
+  cue(group,buffer,at,level,rate){
+    const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
+    source.buffer=buffer;source.playbackRate.value=rate;gain.gain.value=level;
+    source.connect(gain);gain.connect(this.effectsGain);group.add(source);
+    source.onended=()=>{group.delete(source);source.disconnect();gain.disconnect();};
+    source.start(at);
+  }
+  runningStep(){
+    if(!this.state.journey||this.state.mode!=='playing'||!this.enabled||!this.foreground||this.ctx?.state!=='running'||this.effectsVolume===0)return;
+    const t=this.ctx.currentTime;
+    if(t<this.nextFoot||this.feet.size>=2)return;
+    const beat=this.beat,delay=beat?.until??0;
+    // Poll every 90 ms. Schedule just inside the next eighth-note window.
+    if(delay>.12)return;
+    this.nextFoot=t+delay+(beat ? .125 : .24);
+    const index=this.footCount++%3;
+    this.cue(this.feet,this.crowd.steps[index],t+delay,index===0 ? .077 : .063,1.25);
+  }
+  impact(e){
+    if(!this.enabled||!this.foreground||this.ctx?.state!=='running'||this.effectsVolume===0||this.state.mode!=='playing')return;
+    const t=this.ctx.currentTime;
+    if(t<this.nextAccent||this.accents.size>=2)return;
+    // One subdued response for a cluster of impacts. Only this extra layer
+    // can wait for the grid. Shots, collisions and their visuals are immediate.
+    const beat=this.beat;
+    const delay=beat&&beat.sixteenth<.065?beat.sixteenth:0;
+    this.nextAccent=t+delay+.18;
+    const kind=e.supply?'rim':e.boss||e.finisher?'heavy':'hit';
+    const level=e.supply ? .037 : kind==='heavy' ? .109 : .071;
+    const rate=e.supply ? .58 : 1;
+    this.cue(this.accents,this.percussion[kind],t+delay,level,rate);
+  }
+  reward(e){
+    if(!this.enabled||!this.foreground||this.ctx?.state!=='running'||!this.effectsVolume||this.rewards.size>=4)return;
+    const t=this.ctx.currentTime;
+    if(e.type==='weaponDrop'){
+      this.cue(this.rewards,this.percussion.break,t,.22,.85);
+    }else if(e.kind==='squad'){
+      const step=Math.max(0,Math.min(4,(e.chain||1)-1));
+      this.cue(this.rewards,this.percussion.join,t,.15,2**([0,2,4,7,9][step]/12));
+    }else if(e.kind==='weapon'){
+      this.cue(this.rewards,this.percussion.equip,t,e.unlocked ? .158 : .10,e.unlocked ? 1 : 1.25);
+    }else this.cue(this.rewards,this.percussion.join,t,.105,1.56);
+  }
   tone(freq,duration,gain=.05,type='sine',end=freq){
     if(!this.enabled||!this.foreground||this.ctx?.state!=='running'||this.tones.size>=8)return;
     const t=this.ctx.currentTime,o=this.ctx.createOscillator(),g=this.ctx.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,end),t+duration);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(gain,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(g);g.connect(this.effectsGain);this.tones.add(o);o.onended=()=>{this.tones.delete(o);o.disconnect();g.disconnect();};o.start(t);o.stop(t+duration);
@@ -64,7 +139,7 @@ export class AudioEngine{
     if(!this.enabled||!this.foreground||this.ctx?.state!=='running'||this.effectsVolume===0)return false;
     const spec=SHOT_SPECS[kind]||SHOT_SPECS.rifle,t=this.ctx.currentTime;if(t-this.lastShot<spec.cooldown)return false;this.lastShot=t;
     const variants=this.shotBuffers[kind]||this.shotBuffers.rifle,index=this.shotCounts[kind]||0;this.shotCounts[kind]=index+1;
-    const source=this.ctx.createBufferSource(),gain=this.ctx.createGain(),pan=this.ctx.createStereoPanner();source.buffer=variants[index%variants.length];gain.gain.value=spec.gain;pan.pan.value=(index%3-1)*.065;source.connect(gain);gain.connect(pan);pan.connect(this.effectsGain);
+    const source=this.ctx.createBufferSource(),gain=this.ctx.createGain(),pan=this.ctx.createStereoPanner();source.buffer=variants[index%variants.length];gain.gain.value=spec.gain*(1+.1*(this.beat?.pulse??0))*(kind==='machine'&&index%3!==0 ? .83 : 1);pan.pan.value=(index%3-1)*.065;source.connect(gain);gain.connect(pan);pan.connect(this.effectsGain);
     const shot={stop:()=>{fade(gain.gain,0,this.ctx.currentTime,.004);try{source.stop(this.ctx.currentTime+.025);}catch{}}};if(this.shots.size>=6)this.shots.values().next().value.stop();this.shots.add(shot);source.onended=()=>{this.shots.delete(shot);source.disconnect();gain.disconnect();pan.disconnect();};source.start(t);this.crowd?.duck(.10,.8);return true;
   }
   stopVoice(){if(!this.activeVoice)return;const previous=this.activeVoice,t=this.ctx.currentTime;fade(previous.gain.gain,0,t,.025);try{previous.source.stop(t+.09);}catch{}this.activeVoice=null;}
@@ -78,12 +153,11 @@ export class AudioEngine{
   event(e){
     if(e.type==='boss')this.voice(e.voice);if(e.type==='warning')this.voice(e.voice,'attack');if(e.type==='kill'&&e.kind==='boss')this.voice(e.voice,'death');
     if(e.type==='shoot')this.shot(e.kind);
-    // Kills are deliberately silent: a full squad must not stack dozens of pings.
-    if(e.type==='weaponDrop'){this.tone(170,.17,.055,'triangle',65);setTimeout(()=>this.tone(900,.1,.025,'sine',250),100);}
-    if(e.type==='pickup'){this.tone(520,.15,.06,'sine',780);setTimeout(()=>this.tone(780,.15,.04,'sine',1040),80);}
+    if(e.type==='impact'&&e.size===.5)this.impact(e);
+    if(e.type==='weaponDrop'||e.type==='pickup')this.reward(e);
     if((e.type==='hurt'||e.type==='slam')&&this.ctx&&this.ctx.currentTime-this.lastImpact>.14){this.lastImpact=this.ctx.currentTime;this.tone(85,.18,.075,'triangle',42);}
     if(e.type==='finish')this.tone(160,.45,.05,'triangle',50);
   }
   get diagnostics(){return{context:this.ctx?.state||'locked',enabled:this.enabled,musicVolume:this.musicVolume,effectsVolume:this.effectsVolume,hordeVolume:this.hordeVolume,crowd:this.crowd?.diagnostics,shots:this.shots.size,feet:this.feet.size,footsteps:this.footCount,shotVariants:Object.values(this.shotBuffers).reduce((n,list)=>n+list.length,0),...this.music?.diagnostics};}
-  async dispose(){clearInterval(this.footTimer);for(const source of this.feet)try{source.stop();}catch{}clearTimeout(this.suspendTimer);this.music?.dispose();this.crowd?.dispose();for(const shot of this.shots)shot.stop();this.stopVoice();await this.ctx?.close();}
+  async dispose(){clearInterval(this.footTimer);this.stopCues();clearTimeout(this.suspendTimer);this.music?.dispose();this.crowd?.dispose();for(const shot of this.shots)shot.stop();this.stopVoice();await this.ctx?.close();}
 }

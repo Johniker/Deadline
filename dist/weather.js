@@ -1,10 +1,13 @@
 import * as T from './vendor/three.module.js';
+import {JOURNEY} from './journey.js?v=0.29';
+import {terrainSurfaceHeight} from './terrain-shape.js?v=0.29';
 
 const profiles = {
   city:   {rain: 1,  sand: 0, snow: 0, wetness: .8},
   desert: {rain: 0,  sand: 1, snow: 0, wetness: 0},
   snow:   {rain: 0,  sand: 0, snow: 1, wetness: 0},
-  jungle: {rain: .4, sand: 0, snow: 0, wetness: .55}
+  jungle: {rain: .4, sand: 0, snow: 0, wetness: .55},
+  forest: {rain: 0, sand: 0, snow: 0, wetness: .32, mist: 1}
 };
 
 export function weatherProfile(from, to=from, mix=0) {
@@ -13,16 +16,27 @@ export function weatherProfile(from, to=from, mix=0) {
     rain: a.rain*(1-t)+b.rain*t,
     sand: a.sand*(1-t)+b.sand*t,
     snow: a.snow*(1-t)+b.snow*t,
+    mist:(a.mist||0)*(1-t)+(b.mist||0)*t,
     wetness: a.wetness*(1-t)+b.wetness*t
   };
 }
 
 // A single immutable seed buffer per layer. Travel and time are the only motion inputs.
-function particles(count, points) {
+function particles(count, points, anchored) {
   const data=Float32Array.from({length:count*4},(_,i)=>{
     const x=Math.sin((i+11)*137.1+27.7)*43758.5453;
     return x-Math.floor(x);
   });
+  if(anchored){
+    // Local to the same 126 m section as the trees, with space for both seams.
+    for(let i=0;i<data.length;i+=4){
+      const x=(data[i]<.5?-1:1)*(13+data[i+1]*14);
+      const z=JOURNEY.regionAnchor-7-data[i+2]*(JOURNEY.regionLength-14);
+      data[i]=x;
+      data[i+1]=terrainSurfaceHeight('forest',x,z)+.88+data[i+3]*1.3;
+      data[i+2]=z;
+    }
+  }
   if(points) {
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.BufferAttribute(new Float32Array(count*3),3));
@@ -68,6 +82,20 @@ const layers = {
     `,
     mask:`vec2 q=particleUv*2.-1.;float a=1.-smoothstep(.08,1.,dot(q,q));`
   },
+  mist: {
+    count:52, mobile:30, color:0x9ba5ff, alpha:.27, anchored:true,
+    motion:`
+      phase=s.z*3.1;
+      vec3 p=s.xyz;
+      p.xy+=vec2(position.x*(12.+s.w*9.),position.y*(2.5+s.w*3.));
+      crosswindX=abs(p.x);
+    `,
+    mask:`
+      vec2 q=particleUv*2.-1.;
+      q.y+=.13*sin(phase+q.x*6.)+.07*sin(phase*1.7+q.x*13.);
+      float a=pow(max(0.,1.-dot(q,q)),2.)*smoothstep(7.,13.,crosswindX);
+    `
+  },
   // One shared draw for ground-level blowing sand and spindrift, even during the crossing.
   dust: {
     count:22, mobile:13, color:0xffd18a, alpha:.35,
@@ -106,7 +134,7 @@ const vertexShader=layer=>`
     crosswindX=0.;
     phase=0.;
     ${layer.motion}
-    vec4 mvPosition=viewMatrix*vec4(p,1.);
+    vec4 mvPosition=${layer.anchored?'modelViewMatrix':'viewMatrix'}*vec4(p,1.);
     gl_Position=projectionMatrix*mvPosition;
     ${layer.points?'gl_PointSize=clamp((.55+s.w)*weatherDpr*145./max(18.,-mvPosition.z),1.,weatherDpr*4.);':''}
     #include <fog_vertex>
@@ -141,22 +169,35 @@ export class Weather {
         vertexShader:vertexShader(layer),fragmentShader:fragmentShader(layer)
       });
       const ParticleType=layer.points?T.Points:T.Mesh;
-      const object=new ParticleType(particles(mobile?layer.mobile:layer.count,layer.points),material);
+      const object=new ParticleType(particles(mobile?layer.mobile:layer.count,layer.points,layer.anchored),material);
       object.frustumCulled=false;
+      if(layer.anchored){
+        object.geometry.boundingSphere=new T.Sphere(new T.Vector3(0,0,JOURNEY.regionAnchor-JOURNEY.regionLength/2),JOURNEY.regionLength*.6);
+        object.frustumCulled=true;
+      }
       object.castShadow=object.receiveShadow=object.visible=false;
       scene.add(object);
       this.layers[name]={object,uniforms};
     }
   }
 
-  update(time,z,from,to,mix,dpr=1) {
-    const w=this.weights=this.enabled?weatherProfile(from,to,mix):{rain:0,sand:0,snow:0,wetness:0};
+  update(time,z,from,to,mix,dpr=1,regions=null) {
+    const w=this.weights=this.enabled?weatherProfile(from,to,mix):{rain:0,sand:0,snow:0,mist:0,wetness:0};
     this.uniforms.weatherTime.value=time;
     this.uniforms.weatherZ.value=z;
     this.uniforms.weatherDpr.value=dpr;
     for(const name in this.layers) {
       const {object,uniforms}=this.layers[name];
       const dust=name==='dust',weight=dust?w.sand+.39*w.snow:w[name];
+      if(layers[name].anchored&&regions){
+        // Region promotion rebases the road and camera together. Never scroll
+        // or respawn fog with the camera, including before the squad crosses.
+        const forest=regions.find(r=>r.biome.id==='forest');
+        object.visible=this.enabled&&!!forest;
+        if(forest)object.position.z=forest.offset;
+        uniforms.weatherAlpha.value=object.visible?layers[name].alpha:0;
+        continue;
+      }
       object.visible=weight>.005;
       uniforms.weatherAlpha.value=weight*layers[name].alpha;
       if(dust&&object.visible)uniforms.weatherColor.value.lerpColors(sandColor,frostColor,.39*w.snow/weight);

@@ -8,11 +8,15 @@ export function supplyPose(target,offset=0){
   const kick=remaining?direction*remaining*Math.cos((1-remaining)*Math.PI*3):0;
   return {...target,x:target.x+.135*kick,z:target.z-offset-.14*remaining,kick,pulse:remaining};
 }
-export function recruitPose(p,age,duration=1.8,side=1){const u=clamp(age/duration),rest=1-ease(u);return{...p,x:p.x+side*2.2*rest,z:p.z+18*rest,joining:u<1,joinTime:age*1.35};}
+export const JOIN_TIME=.54;
+export function recruitPose(p,age,duration=JOIN_TIME,side=1){
+  const u=clamp(age/duration),rest=1-ease(u);
+  return {...p,x:p.x+side*1.14*rest,z:p.z+4.4*rest,joining:u<1,joinTime:age*1.45,joinProgress:u};
+}
 export class RecruitArrivals{
  constructor(){this.entries=new Map();}
  event(e){if(e.type==='start')this.entries.clear();if(e.type==='pickup'&&e.kind==='squad'&&e.gained)this.entries.set(e.squad-1,{age:0,side:e.squad%2?1:-1});}
- update(soldiers,dt){for(const [i,a]of this.entries){if(i>=soldiers.length){this.entries.delete(i);continue;}a.age+=dt;if(a.age>=1.8)this.entries.delete(i);}return soldiers.map((p,i)=>{const a=this.entries.get(i);return a?recruitPose(p,a.age,1.8,a.side):p;});}
+ update(soldiers,dt){for(const [i,a]of this.entries){if(i>=soldiers.length){this.entries.delete(i);continue;}a.age+=dt;if(a.age>=JOIN_TIME)this.entries.delete(i);}return soldiers.map((p,i)=>{const a=this.entries.get(i);return a?recruitPose(p,a.age,JOIN_TIME,a.side):p;});}
 }
 export function bossRockPose(h){const delay=h.delay||1.6,release=delay*.42,u=clamp((h.age-release)/(delay-release)),sx=h.sourceX||0,sy=h.sourceY||3.4,sz=h.sourceZ??-16,arc=Math.min(10,3+Math.abs(7-sz)*.11);return{x:sx+(h.x-sx)*u,y:sy*(1-u)+.35*u+Math.sin(u*Math.PI)*arc,z:sz+(7-sz)*u,progress:u,held:h.age<release,impact:h.age>=delay};}
 export class BossRocks{

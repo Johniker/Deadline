@@ -1,18 +1,70 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Проверка звука DEADLANE</title><style>body{margin:0;padding:35px;background:#163453;color:#e3f3ff;font:16px/1.6 Arial}main{max-width:950px;margin:auto}h1{font-size:28px}button,select{padding:12px 16px;margin:5px;border:0;border-radius:12px;background:#ffcf53;color:#163453;font:700 15px Arial;cursor:pointer}.row{margin:20px 0}output,pre{display:block;background:#0c263e;border-radius:15px;padding:20px;white-space:pre-wrap}label{margin:8px}a{color:#ffdc7f}</style></head><body><main><a href="/">Игра</a><h1>Звук: музыка, оружие и живая орда</h1><p>Звук начинается после первого нажатия. Воспроизведение использует тот же движок, что и игра.</p><div class="row"><button id="menu">Музыка меню</button><button id="battle">Начало боя</button><button id="fast">Быстрый бой</button><button id="run">Бег отряда</button><button id="pause">Пауза</button><button id="boss">Рык босса</button><button id="mute">Выключить звук</button><button id="foreground">Свернуть звук</button></div><div class="row"><label>Оружие <select id="weapon"><option value="rifle">Винтовка</option><option value="machine">Пулемёт</option><option value="plasma">Плазма</option><option value="rocket">Ракеты</option><option value="rail">Рельсотрон</option><option value="tesla">Тесла</option><option value="nova">Нова</option></select></label><button id="shot">Один залп</button><button id="auto">Автоогонь</button></div><div class="row"><button id="near">Орда рядом</button><button id="far">Орда вдали</button><button id="blocked">Орда стоит за боссом</button><button id="empty">Убрать орду</button><label>Громкость орды <input id="horde" type="range" min="0" max="100" value="45"></label></div><output id="status">Звук заблокирован до нажатия</output><div class="row"><button id="render">Проверить уровни микса</button><button id="transitions">Проверить переходы</button></div><pre id="results">Измерения ещё не запущены</pre></main><script type="module">
-import {AudioEngine,crowdProfile} from '/audio.js?v=0.37';import {makeShot,makeShuffle,SHOT_SPECS} from '/sound-design.js?v=0.37';import {musicMix,MUSIC_TRACKS,musicTempo,AUDIO_DEFAULTS} from '/music.js?v=0.29';
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Проверка звука DEADLANE</title><style>body{margin:0;padding:35px;background:#163453;color:#e3f3ff;font:16px/1.6 Arial}main{max-width:950px;margin:auto}h1{font-size:28px}button,select{padding:12px 16px;margin:5px;border:0;border-radius:12px;background:#ffcf53;color:#163453;font:700 15px Arial;cursor:pointer}.row{margin:20px 0}output,pre{display:block;background:#0c263e;border-radius:15px;padding:20px;white-space:pre-wrap}label{margin:8px}a{color:#ffdc7f}</style></head><body><main><a href="/">Игра</a><h1>Звук: музыка, оружие и живая орда</h1><p>Звук начинается после первого нажатия. Воспроизведение использует тот же движок, что и игра.</p><div class="row"><button id="menu">Музыка меню</button><button id="battle">Начало боя</button><button id="fast">Быстрый бой</button><button id="run">Бег отряда</button><button id="pause">Пауза</button><button id="boss">Рык босса</button><button id="mute">Выключить звук</button><button id="foreground">Свернуть звук</button></div><div class="row"><label>Оружие <select id="weapon"><option value="rifle">Винтовка</option><option value="machine">Пулемёт</option><option value="plasma">Плазма</option><option value="rocket">Ракеты</option><option value="rail">Рельсотрон</option><option value="tesla">Тесла</option><option value="nova">Нова</option></select></label><button id="shot">Один залп</button><button id="auto">Автоогонь</button></div><div class="row"><button id="near">Орда рядом</button><button id="far">Орда вдали</button><button id="blocked">Орда стоит за боссом</button><button id="empty">Убрать орду</button><label>Громкость орды <input id="horde" type="range" min="0" max="100" value="45"></label></div><output id="status">Звук заблокирован до нажатия</output><div class="row"><button id="city-start">Проверить быстрый старт</button><button id="render">Проверить уровни микса</button><button id="transitions">Проверить переходы</button></div><pre id="results">Измерения ещё не запущены</pre></main><script type="module">
+import {WEAPONS,pulseInterval} from '/core.js?v=0.49';
+const intervalFor=(base,kind)=>pulseInterval(base,WEAPONS.find(w=>w.profile.kind===kind).profile);
+import {AudioEngine,crowdProfile} from '/audio.js?v=0.49';import {makeBattleCue,makeShot,makeShuffle,SHOT_SPECS} from '/sound-design.js?v=0.46';import {backingFor,musicMix,musicURL,musicTempo,AUDIO_DEFAULTS} from '/music.js?v=0.49';
 const $=id=>document.getElementById(id),audio=new AudioEngine();let state={mode:'menu',journey:false,baseInterval:.85,interval:.85,wave:1,boss:false},automatic=false,fireTimer,foreground=true;
-function sync(next){state={...state,...next};audio.unlock();audio.sync(state);}function fire(){audio.event({type:'shoot',kind:$('weapon').value});if(automatic)fireTimer=setTimeout(fire,state.baseInterval*({rifle:1,machine:.7,plasma:.9,rocket:1.5,rail:.98,tesla:.88,nova:1.28}[$('weapon').value])*1000);}
+function sync(next){state={...state,...next};audio.unlock();audio.sync(state);}function fire(){audio.event({type:'shoot',kind:$('weapon').value});if(automatic)fireTimer=setTimeout(fire,intervalFor(state.baseInterval,$('weapon').value)*1000);}
 $('menu').onclick=()=>sync({mode:'menu',baseInterval:.85,interval:.85,wave:1,boss:false});$('battle').onclick=()=>sync({mode:'playing',journey:false,baseInterval:.85,interval:.85,wave:1,boss:false});$('fast').onclick=()=>sync({mode:'playing',baseInterval:.36,interval:.252,wave:8,boss:true});$('run').onclick=()=>sync({mode:'playing',journey:true,crowd:crowdProfile([])});$('pause').onclick=()=>sync({mode:'paused'});$('boss').onclick=()=>{audio.unlock();audio.voice(0);};$('shot').onclick=()=>{audio.unlock();audio.shot($('weapon').value);};$('auto').onclick=()=>{audio.unlock();automatic=!automatic;clearTimeout(fireTimer);$('auto').textContent=automatic?'Остановить огонь':'Автоогонь';if(automatic)fire();};$('mute').onclick=()=>{audio.unlock();audio.enabled=!audio.enabled;$('mute').textContent=audio.enabled?'Выключить звук':'Включить звук';};$('foreground').onclick=()=>{foreground=!foreground;audio.setForeground(foreground);$('foreground').textContent=foreground?'Свернуть звук':'Вернуть звук';};
 const crowd=(z,blocked=false)=>crowdProfile(Array.from({length:30},(_,i)=>({x:(i%3-1)*.8,z:z-Math.floor(i/3)*1.3,blocked})));$('near').onclick=()=>sync({mode:'playing',crowd:crowd(-4)});$('far').onclick=()=>sync({mode:'playing',crowd:crowd(-42)});$('blocked').onclick=()=>sync({mode:'playing',crowd:crowd(-4,true)});$('empty').onclick=()=>sync({crowd:crowdProfile([])});$('horde').oninput=e=>audio.hordeVolume=e.target.value/100;
 setInterval(()=>$('status').textContent=JSON.stringify(audio.diagnostics,null,2),150);
 async function snapshot(scene,intensity,weapon,withCrowd=false){
  const rate=22050,seconds=16,ctx=new OfflineAudioContext(2,rate*seconds,rate),master=ctx.createGain(),music=ctx.createGain();master.gain.value=.65;master.connect(ctx.destination);music.gain.value=AUDIO_DEFAULTS.music*musicMix(scene==='crowd'?'game':scene,intensity).gain;music.connect(master);
- if(scene!=='crowd'){const buffer=await ctx.decodeAudioData(await(await fetch('/assets/music/'+MUSIC_TRACKS[scene].file)).arrayBuffer()),source=ctx.createBufferSource(),filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=musicMix(scene,intensity).cutoff;source.buffer=buffer;source.connect(filter);filter.connect(music);source.start(.03);}
+ if(scene!=='crowd')for(const name of [backingFor(scene),scene].filter(Boolean)){const buffer=await ctx.decodeAudioData(await(await fetch(musicURL(name))).arrayBuffer()),source=ctx.createBufferSource(),filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=musicMix(scene,intensity).cutoff;source.buffer=buffer;source.connect(filter);filter.connect(music);source.start(.03);}
  function play(buffer,t,volume){const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=volume;source.connect(gain);gain.connect(master);source.start(t);}
- if(weapon){const data=makeShot(weapon,0,rate),buffer=ctx.createBuffer(1,data.length,rate);buffer.copyToChannel(data,0);for(let t=.15;t<seconds-.5;t+=.252)play(buffer,t,SHOT_SPECS[weapon].gain*AUDIO_DEFAULTS.effects);}
+ if(weapon){
+   function mono(data){const b=ctx.createBuffer(1,data.length,rate);b.copyToChannel(data,0);return b;}
+   const shot=mono(makeShot(weapon,0,rate)),impact=mono(makeBattleCue('heavy',0,rate));
+   const interval=intervalFor(.36,weapon);
+   for(let t=.15;t<seconds-.5;t+=interval){
+     play(shot,t,1.1*SHOT_SPECS[weapon].gain*AUDIO_DEFAULTS.effects);
+   }
+   for(let t=.24;t<seconds-.5;t+=.18)play(impact,t,.109*AUDIO_DEFAULTS.effects);
+   for(let i=0;i<3;i++)play(mono(makeBattleCue('join',i,rate)),3+i*.3,.15*AUDIO_DEFAULTS.effects);
+   play(mono(makeBattleCue('break',0,rate)),7,.22*AUDIO_DEFAULTS.effects);
+   play(mono(makeBattleCue('equip',0,rate)),7.72,.158*AUDIO_DEFAULTS.effects);
+ }
  if(withCrowd){await audio.decoded;if(audio.crowd.bedBuffer){const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=audio.crowd.bedBuffer;source.loop=true;gain.gain.value=.22*AUDIO_DEFAULTS.horde*AUDIO_DEFAULTS.effects;source.connect(gain);gain.connect(master);source.start(0);}for(let i=0;i<3;i++)play(audio.buffers['crowd-groan-'+(i+1)+'.wav'],1+i*5,.18*AUDIO_DEFAULTS.horde*AUDIO_DEFAULTS.effects);for(let i=0,t=.3;t<seconds-.5;i++,t+=.63){const data=makeShuffle(i%3,rate),buffer=ctx.createBuffer(1,data.length,rate);buffer.copyToChannel(data,0);play(buffer,t,.09*AUDIO_DEFAULTS.horde*AUDIO_DEFAULTS.effects);}}
  const output=await ctx.startRendering();let peak=0,sum=0;for(let ch=0;ch<2;ch++)for(const n of output.getChannelData(ch)){peak=Math.max(peak,Math.abs(n));sum+=n*n;}const rms=Math.sqrt(sum/(output.length*2));return{scene,intensity,weapon:weapon||'none',crowd:withCrowd,bpm:scene==='crowd'?null:musicTempo(scene,intensity),peak:+peak.toFixed(5),rms:+rms.toFixed(5),peakDb:+(20*Math.log10(peak)).toFixed(1),rmsDb:+(20*Math.log10(rms)).toFixed(1),pass:peak<.35&&rms>.0001&&rms<.06};
 }
-$('render').onclick=async()=>{audio.unlock();$('results').textContent='Рендерим настоящий Web Audio микс…';const results=[];for(const args of [['menu',0],['game',.16,null,true],['game',1,'rifle',true],['game',1,'machine',true],['game',1,'plasma',true],['game',1,'rocket',true],['game',1,'rail',true],['game',1,'tesla',true],['game',1,'nova',true],['crowd',0,null,true]]){results.push(await snapshot(...args));$('results').textContent=JSON.stringify(results,null,2);}};
-$('transitions').onclick=async()=>{audio.unlock();const before=audio.music?.diagnostics;for(let i=0;i<12;i++)audio.sync({mode:i%2?'playing':'menu',baseInterval:.36,interval:.252,wave:8,boss:true});await new Promise(r=>setTimeout(r,1500));$('results').textContent=JSON.stringify({before,after:audio.diagnostics,pass:audio.music.diagnostics.tracks===1&&audio.music.diagnostics.voices<80},null,2);};window.addEventListener('pagehide',()=>{clearTimeout(fireTimer);audio.dispose();});
+// Test the live music bus including the actual fade and media playback.
+// The offline mix below decodes the files but never runs the menu transition.
+$('city-start').onclick=async()=>{
+ const button=$('city-start'),results=$('results');
+ button.disabled=true;
+ results.textContent='Запускаем город во время появления музыки меню…';
+ sync({mode:'menu',wave:1,soundtrack:'classic'});
+ const meter=audio.ctx.createAnalyser();
+ meter.fftSize=2048;
+ audio.musicGain.connect(meter);
+ const samples=new Float32Array(meter.fftSize);
+ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ const readyBy=performance.now()+8000;
+ try{
+   while(audio.music.audible!=='menu'&&performance.now()<readyBy)await delay(15);
+   const startedDuringFade=!!audio.music.fade;
+   sync({mode:'playing',wave:1});
+   const stages=[];
+   for(const [wave,name] of [[1,'classic'],[4,'rush-desert'],[7,'rush-snow'],[10,'rush-jungle'],[13,'rush-forest']]){
+     if(wave>1)sync({wave,journey:true});
+     const end=performance.now()+8000;
+     let peak=0,frames=0;
+     while(performance.now()<end&&frames<12){
+       await delay(50);
+       if(audio.music.audible!==name||audio.music.fade)continue;
+       meter.getFloatTimeDomainData(samples);
+       for(const sample of samples)peak=Math.max(peak,Math.abs(sample));
+       frames++;
+     }
+     const track=audio.music.tracks.get(name);
+     stages.push({name,peak:+peak.toFixed(5),gain:+track.bus.gain.value.toFixed(4),
+       pass:frames===12&&peak>.001&&track.bus.gain.value>0});
+     results.textContent=JSON.stringify({startedDuringFade,stages},null,2);
+   }
+ }finally{
+   audio.musicGain.disconnect(meter);
+   button.disabled=false;
+ }
+};
+$('render').onclick=async()=>{audio.unlock();$('results').textContent='Рендерим настоящий Web Audio микс…';const results=[];for(const args of [['menu',0],['classic',1,'machine',true],...['desert','snow','jungle','forest'].map(s=>['rush-'+s,1,'machine',true]),['game',.16,null,true],['forest',1,'machine',true],['jungle',1,'machine',true],['desert',1,'machine',true],['snow',1,'machine',true],['game',1,'rifle',true],['game',1,'machine',true],['game',1,'plasma',true],['game',1,'rocket',true],['game',1,'rail',true],['game',1,'tesla',true],['game',1,'nova',true],...['game','desert','snow','jungle','forest'].map(s=>['dusk-'+s,1,'machine',true]),['crowd',0,null,true]]){results.push(await snapshot(...args));$('results').textContent=JSON.stringify(results,null,2);}};
+$('transitions').onclick=async()=>{audio.unlock();const before=audio.music?.diagnostics;for(let i=0;i<12;i++)audio.sync({mode:i%2?'playing':'menu',baseInterval:.36,interval:.252,wave:8,boss:true});await new Promise(r=>setTimeout(r,1500));$('results').textContent=JSON.stringify({before,after:audio.diagnostics,pass:audio.music.diagnostics.tracks===2&&audio.music.diagnostics.voices<80},null,2);};window.addEventListener('pagehide',()=>{clearTimeout(fireTimer);audio.dispose();});
 </script></body></html>

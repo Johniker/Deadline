@@ -2,9 +2,12 @@ import {GRAPHICS_QUALITIES} from './render-quality.js?v=0.29';
 
 export function loadSettings(storage,limited){
   const quality=storage.get('graphics-quality','sharp');
+  const soundtrack=storage.get('soundtrack');
   const style=storage.get('enemy-style');
+  if(style==='worker')storage.set?.('enemy-style','classic');
   return {
-    enemyStyle:['worker','guardians'].includes(style)?style:'classic',
+    soundtrack:['original','dusk'].includes(soundtrack)?soundtrack:'classic',
+    enemyStyle:style==='guardians'?'guardians':'classic',
     quality:GRAPHICS_QUALITIES.includes(quality)?quality:'sharp',
     weather:storage.get('weather-enabled',true)!==false,
     shadows:storage.get('dynamic-shadows',!limited)===true,
@@ -17,6 +20,12 @@ export function mountSettings(storage,getScene,switchEnemies){
   const dialog=$('settings-dialog');
   const limited=window.matchMedia('(pointer:coarse)').matches||window.innerWidth<800||navigator.deviceMemory<=4;
   const settings=loadSettings(storage,limited);
+  const soundtrack=$('soundtrack');
+  soundtrack.value=settings.soundtrack;
+  soundtrack.onchange=()=>{
+    settings.soundtrack=soundtrack.value;
+    storage.set('soundtrack',settings.soundtrack);
+  };
   const select=$('graphics-quality');
   select.value=settings.quality;
   select.onchange=()=>{
@@ -36,10 +45,8 @@ export function mountSettings(storage,getScene,switchEnemies){
   const style=$('enemy-style'),done=$('settings-done'),hint=$('enemy-hint');
   function reflect(){
     hint.textContent=style.value==='guardians'
-      ?'12 боссов по локациям и их уменьшенные копии.'
-      :style.value==='worker'
-      ?'Новый тяжёлый зомби в оранжевой форме. Боссы из классики.'
-      :'Прежняя орда зомби и 8 знакомых боссов.';
+      ?'15 боссов по локациям и их уменьшенные копии.'
+      :'Орда зомби и 8 классических боссов.';
     done.textContent=style.value===settings.enemyStyle?'ГОТОВО':'ПРИМЕНИТЬ';
   }
   style.onchange=reflect;

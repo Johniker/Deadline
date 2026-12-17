@@ -1,6 +1,6 @@
 import {JOURNEY} from './journey.js?v=0.29';
-import {biomeForWave} from './biomes.js?v=0.29';
-// Five consecutive segments cover the full visible road, including the repeated biome beyond it.
+import {biomeForWave} from './biomes.js?v=0.39';
+// Five consecutive segments cover the full visible road, including upcoming gates beyond the action.
 // A completed run advances exactly one segment; promoted segments keep their world transforms.
 export function regionRoute(fromWave,worldOffset=0){
  const index=Math.floor((Math.max(1,fromWave)-1)/3),edge=JOURNEY.boundary-worldOffset;

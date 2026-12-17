@@ -26,13 +26,17 @@ const roster=[
   // Jungle · bark, broad leaves and poisonous flowers
   ['briar','ТЕРНОВНИК',0xa2de42,'Первым из чащи выходит страж в маске из живой коры. Его клыки обвиты молодыми побегами.'],
   ['orchid','ОРХИДЕЯ',0xff5285,'Ядовитые цветы раскрываются на плечах. Их яркие лепестки видны даже в густом тумане.'],
-  ['canopy','ПРАКОРЕНЬ',0xff8826,'Древний великан носит на спине целую рощу. За его короной скрыто сердце джунглей.']
+  ['canopy','ПРАКОРЕНЬ',0xff8826,'Древний великан носит на спине целую рощу. За его короной скрыто сердце джунглей.'],
+  // Dark forest · indigo wood, silver masks and luminous spores
+  ['dusk','СУМРАК',0x50f1cd,'Из синего тумана проступает серебряная маска. С каждым шагом гаснут огни у дороги.'],
+  ['nightshade','ПАСЛЁН',0xc7a3ff,'Бледные цветы на плечах раскрываются в темноте. За ними тянется шлейф светящихся спор.'],
+  ['elder','ЛЕШИЙ',0xffb345,'Под кроной старейшего дерева горят янтарные глаза. Его корни проросли под всей трассой.']
 ];
 
 export const GUARDIANS=Object.freeze(roster.map(([id,name,color,description],i)=>Object.freeze({
-  id,model:id,name,color,description,biome:['city','desert','snow','jungle'][Math.floor(i/3)],
-  tier:i%3,height:[5.6,6,6.45][i%3],voice:[0,1,2,3,4,5,6,7,0,3,2,5][i],
-  walk:[3,6,9].includes(i)?'Run':'Walk',attack:'Attack',stride:[.84,.77,.71][i%3]
+  id,model:id,name,color,description,biome:['city','desert','snow','jungle','forest'][Math.floor(i/3)],
+  tier:i%3,height:[5.6,6,6.45][i%3],voice:[0,1,2,3,4,5,6,7,0,3,2,5,7,1,6][i],
+  walk:[3,6,9,12].includes(i)?'Run':'Walk',attack:'Attack',stride:[.84,.77,.71][i%3]
 })));
 export const rosterForStyle=style=>style==='guardians'?GUARDIANS:BOSSES;
 export function bossForWave(wave,style='classic'){

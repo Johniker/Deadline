@@ -1,12 +1,65 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DEADLANE — атмосфера и места</title><style>body{margin:0;background:#112030;color:#fff;font:13px Arial}canvas{position:fixed;inset:0;width:100%;height:100%}.qa{position:fixed;top:12px;left:12px;max-width:310px;display:flex;gap:6px;flex-wrap:wrap}button{padding:9px;border:0;border-radius:8px;background:#ffcf53;color:#163453}output{position:fixed;bottom:12px;left:12px;right:12px;padding:12px;background:#112030ee}</style></head><body><canvas></canvas><div class="qa"><button id="city">Город</button><button id="desert">Пустыня</button><button id="snow">Снег</button><button id="jungle">Джунгли</button><button id="facade">Фасады</button><button id="oasis">Оазис</button><button id="camp">Караван</button><button id="lodge">Зимний домик</button><button id="lake">Лёд и сани</button><button id="wide">Общий вид</button><button id="weather">Выключить погоду</button><button id="pause">Пауза</button><button id="stress">360 мобов</button></div><output id="metrics">Загрузка</output><script type="module">
-import * as T from '/vendor/three.module.js';import {Game} from '/core.js?v=0.29';import {GameScene} from '/scene.js?v=0.29';import {terrainHeight} from '/terrain-shape.js?v=0.29';import {OASIS,FROZEN_POND,CAMP,LODGE} from '/landmark-layout.js?v=0.29';
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DEADLANE — атмосфера и места</title><style>body{margin:0;background:#112030;color:#fff;font:13px Arial}canvas{position:fixed;inset:0;width:100%;height:100%}.qa{position:fixed;top:12px;left:12px;max-width:310px;display:flex;gap:6px;flex-wrap:wrap}button{padding:9px;border:0;border-radius:8px;background:#ffcf53;color:#163453}output{position:fixed;bottom:12px;left:12px;right:12px;padding:12px;background:#112030ee}button[aria-pressed="true"]{background:#75ead9;box-shadow:inset 0 0 0 2px #e6fff7}.themes{display:flex;gap:6px;flex-basis:100%}.themes button{font-weight:bold;flex:1}</style></head><body><canvas></canvas><div class="qa"><button id="city">Город</button><button id="desert">Пустыня</button><button id="snow">Снег</button><button id="jungle">Джунгли</button><button id="forest">Тёмный лес</button><div class="themes" role="group" aria-label="Музыка в бою"><button id="classic">Город · The Rush</button><button id="original">Оригинал</button><button id="dusk">Сумерки</button></div><button id="music">Включить музыку</button><button id="tour">Слушать все локации</button><button id="facade">Фасады</button><button id="oasis">Оазис</button><button id="camp">Караван</button><button id="lodge">Зимний домик</button><button id="lake">Лёд и сани</button><button id="wide">Общий вид</button><button id="weather">Выключить погоду</button><button id="pause">Пауза</button><button id="stress">360 мобов</button></div><output id="metrics">Загрузка</output><script type="module">
+import * as T from '/vendor/three.module.js';import {Game} from '/core.js?v=0.49';import {GameScene} from '/scene.js?v=0.49';import {terrainHeight} from '/terrain-shape.js?v=0.29';import {OASIS,FROZEN_POND,CAMP,LODGE} from '/landmark-layout.js?v=0.29';
 const $=id=>document.getElementById(id),scene=new GameScene(document.querySelector('canvas'));await scene.ready;const g=new Game();g.start();g.enemies=[];g.targets=[];g.bossQueue=[];g.squad=3;
-function world(w){g.wave=w;scene.inspectionCamera=null;}
-for(const[id,w]of [['city',1],['desert',4],['snow',7],['jungle',10]])$(id).onclick=()=>world(w);
+import {AdaptiveMusic} from '/music.js?v=0.49';
+let player,context,tour,maxSkewMs=0;
+const scores=['classic','original','dusk'],selected=new URLSearchParams(location.search).get('soundtrack');
+let soundtrack=scores.includes(selected)?selected:'classic';
+function reflectScore(){
+ for(const id of scores)$(id).setAttribute('aria-pressed',String(id===soundtrack));
+}
+reflectScore();
+for(const id of scores)$(id).onclick=async()=>{
+ soundtrack=id;
+ reflectScore();
+ sync();
+ if(!player?.foreground)await $('music').onclick();
+};
+function audioMetrics(){
+ if(!player)return {};
+ const {title,media}=player.diagnostics;
+ const mix=media.filter(m=>m.playing&&m.ready>=3);
+ const clock=mix.find(m=>m.scene.endsWith('backing')&&m.level>.02);
+ if(clock&&mix.filter(m=>m.scene.endsWith('backing')).length===1)for(const m of mix){
+  if(m.scene==='classic'||m.scene.startsWith('rush-')||m.level<.02)continue;
+  const delta=Math.abs(m.time-clock.time),loop=48*240/110;
+  maxSkewMs=Math.max(maxSkewMs, Math.round(1000*Math.min(delta,Math.abs(delta-loop))));
+ }
+ return {music:title,mix:mix.map(m=>[m.scene,m.level,m.time]),maxSkewMs};
+}
+function sync(){player?.setState({mode:g.mode,wave:g.wave,journey:true,soundtrack});}
+function stopTour(){
+ clearInterval(tour);tour=null;$('tour').textContent='Слушать все локации';
+}
+$('music').onclick=async()=>{
+ stopTour();
+ if(!player){
+  context=new AudioContext();
+  const volume=context.createGain();volume.gain.value=.45;volume.connect(context.destination);
+  player=new AdaptiveMusic(context,volume);sync();
+  await context.resume();
+ }else player.setForeground(!player.foreground);
+ $('music').textContent=player.foreground?'Выключить музыку':'Включить музыку';
+};
+$('tour').onclick=async()=>{
+ if(tour){stopTour();return;}
+ if(!player?.foreground)await $('music').onclick();
+ maxSkewMs=0;
+ let wave=1;
+ world(wave);
+ $('tour').textContent='Остановить смену';
+ tour=setInterval(()=>{
+  wave+=3;
+  world(wave);
+  if(wave===16)stopTour();
+ },10000);
+};
+function world(w){g.wave=w;scene.inspectionCamera=null;sync();}
+for(const[id,w]of [['city',1],['desert',4],['snow',7],['jungle',10],['forest',13]])$(id).onclick=()=>{stopTour();world(w);};
 function close(kind,p){world(kind==='desert'?4:7);const y=terrainHeight(kind,p.x,p.z),z=p.z+84;scene.inspectionCamera={position:new T.Vector3(p.x+(p===LODGE?11:p.x<0?15:-16),y+(p===LODGE?8:11),z+(p===LODGE?17:22)),target:new T.Vector3(p.x,y+(p===LODGE?2.9:1),z)};}
 $('facade').onclick=()=>{world(1);scene.inspectionCamera={position:new T.Vector3(-3,9,-7),target:new T.Vector3(-13,5,-22)};};
-$('oasis').onclick=()=>close('desert',OASIS);$('camp').onclick=()=>close('desert',CAMP);$('lodge').onclick=()=>close('snow',LODGE);$('lake').onclick=()=>close('snow',FROZEN_POND);$('wide').onclick=()=>scene.inspectionCamera=null;$('pause').onclick=()=>g.mode==='paused'?g.resume():g.pause();$('weather').onclick=()=>{scene.weather.enabled=!scene.weather.enabled;$('weather').textContent=scene.weather.enabled?'Выключить погоду':'Включить погоду';};$('stress').onclick=()=>{scene.inspectionCamera=null;g.squad=30;g.enemies=[];for(let i=0;i<360;i++)g.spawnEnemy((i%5-2)*.9,-6-Math.floor(i/5)*2.1,i%17===0?'brute':i%11===0?'runner':'normal');};
+$('oasis').onclick=()=>close('desert',OASIS);$('camp').onclick=()=>close('desert',CAMP);$('lodge').onclick=()=>close('snow',LODGE);$('lake').onclick=()=>close('snow',FROZEN_POND);$('wide').onclick=()=>scene.inspectionCamera=null;$('pause').onclick=()=>{g.mode==='paused'?g.resume():g.pause();sync();};$('weather').onclick=()=>{scene.weather.enabled=!scene.weather.enabled;$('weather').textContent=scene.weather.enabled?'Выключить погоду':'Включить погоду';};$('stress').onclick=()=>{scene.inspectionCamera=null;g.squad=30;g.enemies=[];for(let i=0;i<360;i++)g.spawnEnemy((i%5-2)*.9,-6-Math.floor(i/5)*2.1,i%17===0?'brute':i%11===0?'runner':'normal');};
 const view=new URLSearchParams(location.search).get('view');
-if(['lodge','facade','oasis','camp','lake'].includes(view))$(view).click();
-let last=performance.now(),frames=[];function render(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(g.mode==='playing')g.time+=dt;scene.render(g,dt);frames.push(dt);if(frames.length>120)frames.shift();$('metrics').textContent=JSON.stringify({biome:scene.environment.biome,fps:Math.round(frames.length/frames.reduce((a,b)=>a+b,0)),weather:scene.weather.weights,weatherTime:+scene.weather.uniforms.weatherTime.value.toFixed(2),weatherDraws:Object.values(scene.weather.layers).filter(l=>l.object.visible).length,calls:scene.frameStats.calls,triangles:scene.frameStats.triangles,glError:scene.renderer.getContext().getError()});$('pause').textContent=g.mode==='paused'?'Продолжить':'Пауза';requestAnimationFrame(render);}requestAnimationFrame(render);
+if(['city','desert','snow','jungle','forest','lodge','facade','oasis','camp','lake'].includes(view))$(view).click();
+let last=performance.now(),frames=[];function render(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(g.mode==='playing')g.time+=dt;scene.render(g,dt,player?.beat);frames.push(dt);if(frames.length>120)frames.shift();$('metrics').textContent=JSON.stringify({biome:scene.environment.biome,...audioMetrics(),fps:Math.round(frames.length/frames.reduce((a,b)=>a+b,0)),weather:scene.weather.weights,weatherTime:+scene.weather.uniforms.weatherTime.value.toFixed(2),weatherDraws:Object.values(scene.weather.layers).filter(l=>l.object.visible).length,calls:scene.frameStats.calls,triangles:scene.frameStats.triangles,glError:scene.renderer.getContext().getError()});$('pause').textContent=g.mode==='paused'?'Продолжить':'Пауза';requestAnimationFrame(render);}requestAnimationFrame(render);
 </script></body></html>

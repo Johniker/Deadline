@@ -1,10 +1,10 @@
 {
   "name": "deadlane-prototype",
-  "version": "0.38.0",
+  "version": "0.49.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "node server.mjs",
-    "test": "node --test tests/game.test.js tests/assets.test.js tests/audio.test.js tests/render-quality.test.js tests/journey.test.js tests/art.test.js tests/action-art.test.js tests/weather.test.js tests/leaderboard.test.js tests/mobile.test.js"
+    "test": "node --test tests/game.test.js tests/assets.test.js tests/audio.test.js tests/render-quality.test.js tests/journey.test.js tests/art.test.js tests/action-art.test.js tests/weather.test.js tests/leaderboard.test.js tests/mobile.test.js tests/rhythm.test.js"
   }
 }

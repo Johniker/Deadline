@@ -20,9 +20,9 @@ button:hover{border-color:white}button[aria-pressed=true]{color:#102031;backgrou
 </nav>
 <script type="module">
 import * as T from '/vendor/three.module.js';
-import {Game,weaponName} from '/core.js?v=0.38';
-import {GameScene} from '/scene.js?v=0.38';
-import {AudioEngine} from '/audio.js?v=0.37';
+import {Game,weaponName} from '/core.js?v=0.46';
+import {GameScene} from '/scene.js?v=0.46';
+import {AudioEngine} from '/audio.js?v=0.46';
 const $=id=>document.getElementById(id);
 const scene=new GameScene(document.querySelector('canvas')),audio=new AudioEngine();
 await scene.ready;

@@ -9,12 +9,185 @@
     "changes": "Original MP3 and ID3 metadata retained. Runtime gain, low-pass and pitch-preserving playback-rate adjustment only."
   },
   {
-    "file": "the-rush.mp3",
+    "file": "the-rush-classic.mp3",
     "title": "The Rush",
     "author": "tebruno99",
     "license": "CC0 1.0",
     "source": "https://opengameart.org/content/the-rush",
     "original": "The Rush.mp3",
-    "changes": "Original MP3 and ID3 metadata retained. Runtime gain, low-pass and pitch-preserving playback-rate adjustment only."
+    "changes": "Original MP3 and ID3 metadata retained. Runtime gain, low-pass and pitch-preserving playback-rate adjustment only.",
+    "bpm": 110,
+    "sha256": "25f3056aa69985f878fd70526b4661d3f0492f1c4adb1174dadea837ac265f5d"
+  },
+  {
+    "file": "the-rush.mp3",
+    "title": "The Rush (DeadLane mix)",
+    "author": "DeadLane / tebruno99",
+    "license": "CC0 1.0",
+    "source": "https://opengameart.org/content/the-rush",
+    "original": "The Rush.mp3",
+    "changes": "The Rush by tebruno99 arranged as a shared 48-bar backing loop with new drums, bowed parts, pads, filtering and dynamics.",
+    "bpm": 110,
+    "bars": 48,
+    "sha256": "25f3056aa69985f878fd70526b4661d3f0492f1c4adb1174dadea837ac265f5d"
+  },
+  {
+    "file": "afterglow.mp3",
+    "title": "Afterglow",
+    "author": "DeadLane",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/remix.py",
+    "changes": "City synths. Original instrumental layer written for the shared backing."
+  },
+  {
+    "file": "sunstrike.mp3",
+    "title": "Sunstrike",
+    "author": "DeadLane",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/remix.py",
+    "changes": "Desert lute, reed and hand drums. Original instrumental layer written for the shared backing."
+  },
+  {
+    "file": "white-current.mp3",
+    "title": "White Current",
+    "author": "DeadLane",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/remix.py",
+    "changes": "Snow pass chimes and wind. Original instrumental layer written for the shared backing."
+  },
+  {
+    "file": "green-pulse.mp3",
+    "title": "Green Pulse",
+    "author": "DeadLane",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/remix.py",
+    "changes": "Jungle wood and percussion. Original instrumental layer written for the shared backing."
+  },
+  {
+    "file": "hollow-crown.mp3",
+    "title": "Hollow Crown",
+    "author": "DeadLane",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/remix.py",
+    "changes": "Dark forest bells and low brass. Original instrumental layer written for the shared backing."
+  },
+  {
+    "file": "dusk-pulse.mp3",
+    "title": "Dusk",
+    "author": "DeadLane",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/dusk.py",
+    "changes": "Original rhythm and harmony for the Dusk soundtrack."
+  },
+  {
+    "file": "dusk-city.mp3",
+    "title": "Last Signal",
+    "author": "DeadLane",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/dusk.py",
+    "changes": "Original city instrumental part for the Dusk soundtrack."
+  },
+  {
+    "file": "dusk-desert.mp3",
+    "title": "Buried Sun",
+    "author": "DeadLane",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/dusk.py",
+    "changes": "Original desert instrumental part for the Dusk soundtrack."
+  },
+  {
+    "file": "dusk-snow.mp3",
+    "title": "Black Ice",
+    "author": "DeadLane",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/dusk.py",
+    "changes": "Original snow instrumental part for the Dusk soundtrack."
+  },
+  {
+    "file": "dusk-jungle.mp3",
+    "title": "Undertow",
+    "author": "DeadLane",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/dusk.py",
+    "changes": "Original jungle instrumental part for the Dusk soundtrack."
+  },
+  {
+    "file": "dusk-forest.mp3",
+    "title": "Fallen Chapel",
+    "author": "DeadLane",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/dusk.py",
+    "changes": "Original forest instrumental part for the Dusk soundtrack."
+  },
+  {
+    "file": "rush-desert.mp3",
+    "title": "Dust Run",
+    "author": "DeadLane / tebruno99",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/road_music.py",
+    "sample": {
+      "author": "tebruno99",
+      "source": "https://opengameart.org/content/the-rush",
+      "license": "CC0 1.0",
+      "original": "The Rush.mp3"
+    },
+    "changes": "Original desert score using resampled bass notes from the intro of The Rush."
+  },
+  {
+    "file": "rush-snow.mp3",
+    "title": "Cold Front",
+    "author": "DeadLane / tebruno99",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/road_music.py",
+    "sample": {
+      "author": "tebruno99",
+      "source": "https://opengameart.org/content/the-rush",
+      "license": "CC0 1.0",
+      "original": "The Rush.mp3"
+    },
+    "changes": "Original snow score using resampled bass notes from the intro of The Rush."
+  },
+  {
+    "file": "rush-jungle.mp3",
+    "title": "Under Canopy",
+    "author": "DeadLane / tebruno99",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/road_music.py",
+    "sample": {
+      "author": "tebruno99",
+      "source": "https://opengameart.org/content/the-rush",
+      "license": "CC0 1.0",
+      "original": "The Rush.mp3"
+    },
+    "changes": "Original jungle score using resampled bass notes from the intro of The Rush."
+  },
+  {
+    "file": "rush-forest.mp3",
+    "title": "Black Pines",
+    "author": "DeadLane / tebruno99",
+    "bpm": 110,
+    "bars": 48,
+    "source": "tools/road_music.py",
+    "sample": {
+      "author": "tebruno99",
+      "source": "https://opengameart.org/content/the-rush",
+      "license": "CC0 1.0",
+      "original": "The Rush.mp3"
+    },
+    "changes": "Original forest score using resampled bass notes from the intro of The Rush."
   }
 ]

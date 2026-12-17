@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js';
 import {terrainSurfaceHeight,terrainCutXs,terrainSurfaceNormal} from './terrain-shape.js?v=0.29';
-import {groundTint} from './surface-art.js?v=0.29';
+import {groundTint} from './surface-art.js?v=0.39';
 export const BLEND_HALF=20;
 
 // Keep the courtyard, raised sidewalk and the city portion of the blend on the

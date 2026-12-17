@@ -39,7 +39,7 @@ function pose(mode,u,variant){
   const phase=u*turn,step=Math.sin(phase),stride=moving?(run?1.12:.84):0;
   const breath=Math.sin(phase*(moving?2:1));
   const sway=stride*step,roll=Math.cos(phase);
-  const frost=variant.biome==='snow',wild=variant.biome==='jungle';
+  const frost=variant.biome==='snow',wild=variant.biome==='jungle'||variant.biome==='forest';
   const hit=mode==='Attack';
   // Release coincides with the 42% mark of the warning in bossRockPose.
   const ease=(a,b)=>T.MathUtils.smoothstep(u,a,b);

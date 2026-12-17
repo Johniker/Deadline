@@ -1,13 +1,14 @@
 import * as T from './vendor/three.module.js';
 import {sculpt} from './creature-sculpt.js?v=0.32';
-import {makeSkeleton,makeClips} from './creature-motion.js?v=0.32';
-import {foundry,jackal,glacier,grove} from './creature-masks.js?v=0.32';
+import {makeSkeleton,makeClips} from './creature-motion.js?v=0.39';
+import {foundry,jackal,glacier,grove} from './creature-masks.js?v=0.39';
 
 const families={
   city:   {skin:0x69535a,base:0x27323e,trim:0xc2bbb0,deep:0x131a26,eyes:[0xff531e,0xffdb64,0x3cffff],paint:foundry},
   desert: {skin:0x393046,base:0x192844,trim:0xffbc48,deep:0x110e21,eyes:[0x54ffec,0xff6742,0xffff8c],paint:jackal},
   snow:   {skin:0x446a91,base:0x354971,trim:0xffeed1,deep:0x141939,eyes:[0x2dffff,0xe779ff,0x84faff],paint:glacier},
-  jungle: {skin:0x845033,base:0x256353,trim:0xf2bc59,deep:0x182334,eyes:[0xbfff18,0xff7399,0xffcf19],paint:grove}
+  jungle: {skin:0x845033,base:0x256353,trim:0xf2bc59,deep:0x182334,eyes:[0xbfff18,0xff7399,0xffcf19],paint:grove},
+  forest: {night:true,skin:0x493450,base:0x133858,trim:0xc2cfe7,deep:0x0b102b,eyes:[0x67fff6,0xff8ad9,0xffda73],paint:grove}
 };
 function anatomy(art,p){
   const {bind,shell,sweep,plate,gem,small}=art;

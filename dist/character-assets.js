@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.js';
 import {GLTFLoader} from './vendor/addons/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/addons/SkeletonUtils.js';
-import {BOSSES,GUARDIANS} from './bosses.js?v=0.32';
+import {BOSSES,GUARDIANS} from './bosses.js?v=0.39';
 
 import {loadModel} from './model-loader.js?v=0.31';
 function smoothGroups(geometry){
@@ -76,10 +76,23 @@ export async function loadCharacterAssets(onProgress=()=>{},mobile=false,style='
   }
   const crowds={survivor:shared?.crowds.survivor||await bakeAnimation(assets.survivor,['Idle_Gun','Run_Gun','Walk_Gun'],mobile)};
   if(alternate){
-    const {makeCreature}=await import('./creatures.js?v=0.32');
+    const {makeCreature}=await import('./creatures.js?v=0.39');
+    const grovePoses=new Map();
     for(const [i,def] of GUARDIANS.entries()){
       assets[def.model]=makeCreature(def);
-      crowds[def.model]=await bakeAnimation(makeCreature(def,true),['Idle','Run','Walk'],mobile);
+      const small=makeCreature(def,true);
+      // The two grove families share the same rig and vertex order. Keep only
+      // the new vertex colours and reuse the per-frame GPU data for each tier.
+      const source=def.biome==='forest'&&grovePoses.get(def.tier);
+      if(source){
+        const part=source.parts[0],mesh=small.scene.getObjectByName(def.id);
+        const geometry=part.geometry.clone();
+        geometry.setAttribute('color',mesh.geometry.attributes.color);
+        crowds[def.model]={clips:source.clips,parts:[{...part,geometry}]};
+      }else{
+        crowds[def.model]=await bakeAnimation(small,['Idle','Run','Walk'],mobile);
+        if(def.biome==='jungle')grovePoses.set(def.tier,crowds[def.model]);
+      }
       onProgress(.6+.4*(i+1)/GUARDIANS.length);
       if(i%3===2)await new Promise(resolve=>requestAnimationFrame(resolve));
     }
@@ -89,11 +102,7 @@ export async function loadCharacterAssets(onProgress=()=>{},mobile=false,style='
   if(!fallback)throw new Error('Monster assets unavailable');
   assets.zombie=assets.overalls||fallback;
   assets['zombie-maimed']=assets.runner||fallback;
-  if(style==='worker'){
-    // Replace only the brute in the crowd. Keep the original Bloater boss.
-    const {makeWorker}=await import('./worker.js?v=0.35');
-    assets['zombie-heavy']=makeWorker(true);
-  }else assets['zombie-heavy']=assets.bloater||fallback;
+  assets['zombie-heavy']=assets.bloater||fallback;
   const baked=new Map();
   for(const [i,name] of ['zombie','zombie-maimed','zombie-heavy'].entries()){
     const source=assets[name];
@@ -199,9 +208,22 @@ export class AnimatedBatch{
   }
 }
 
+// A Fresnel rim on the skinned surface keeps every limb and silhouette in
+// sync with the pose. One uniform shared by the rig, no outline render pass.
+function wireWound(shader,wound){
+  shader.uniforms.bossWound=wound;
+  shader.fragmentShader='uniform float bossWound;\n'+shader.fragmentShader;
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    float facing=abs(dot(normal,normalize(vViewPosition)));
+    float rim=1.0-smoothstep(0.06,0.64,facing);
+    outgoingLight+=bossWound*(vec3(.39,.021,.005)+rim*vec3(3.35,.37,.017));
+    #include <opaque_fragment>
+  `);
+}
 export function createRig(asset,parent,height){
+  const wound={value:0};
   const model=cloneSkeleton(asset.scene),normalizer=normalizeMatrix(model,height),group=new T.Group(),pivot=new T.Group();pivot.matrix.copy(normalizer);pivot.matrixAutoUpdate=false;pivot.add(model);group.add(pivot);parent.add(group);
-  model.traverse(m=>{if(!m.isMesh)return;m.material=m.material.clone();m.material.onBeforeCompile=shader=>{if(asset.creature)inlays(shader);shader.uniforms.styleHeight={value:height};shader.vertexShader='varying float figureHeight;uniform float styleHeight;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nfigureHeight=(modelMatrix*vec4(transformed,1.)).y/styleHeight;');shader.fragmentShader='varying float figureHeight;\n'+shader.fragmentShader;shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat valueLight=mix(.71,1.10,smoothstep(.03,.9,figureHeight));float pigment=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb=mix(vec3(pigment),diffuseColor.rgb,1.06)*valueLight;');};m.material.customProgramCacheKey=()=>asset.creature?'painted-boss-v3':'painted-boss-v2';});
+  model.traverse(m=>{if(!m.isMesh)return;m.material=m.material.clone();m.material.onBeforeCompile=shader=>{if(asset.creature)inlays(shader);wireWound(shader,wound);shader.uniforms.styleHeight={value:height};shader.vertexShader='varying float figureHeight;uniform float styleHeight;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nfigureHeight=(modelMatrix*vec4(transformed,1.)).y/styleHeight;');shader.fragmentShader='varying float figureHeight;\n'+shader.fragmentShader;shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat valueLight=mix(.71,1.10,smoothstep(.03,.9,figureHeight));float pigment=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb=mix(vec3(pigment),diffuseColor.rgb,1.06)*valueLight;');};m.material.customProgramCacheKey=()=>asset.creature?'ember-guardian':'ember-boss';});
   const mixer=new T.AnimationMixer(model),actions=new Map(asset.animations.map(clip=>[clip.name,mixer.clipAction(clip)]));let current=null;
-  return{group,model,mixer,actions,play(name,once=false,speed=1){const next=actions.get(name)||actions.get('Idle')||actions.values().next().value;if(!next)return;if(current!==next){next.reset().setEffectiveTimeScale(speed).setEffectiveWeight(1).play();next.setLoop(once?T.LoopOnce:T.LoopRepeat,once?1:Infinity);next.clampWhenFinished=once;if(current)current.crossFadeTo(next,.16,false);current=next;}else next.setEffectiveTimeScale(speed);},update(dt){mixer.update(dt);if(asset.soldier)poseSoldier(model);}};
+  return{group,model,mixer,actions,wound,play(name,once=false,speed=1){const next=actions.get(name)||actions.get('Idle')||actions.values().next().value;if(!next)return;if(current!==next){next.reset().setEffectiveTimeScale(speed).setEffectiveWeight(1).play();next.setLoop(once?T.LoopOnce:T.LoopRepeat,once?1:Infinity);next.clampWhenFinished=once;if(current)current.crossFadeTo(next,.16,false);current=next;}else next.setEffectiveTimeScale(speed);},update(dt){mixer.update(dt);if(asset.soldier)poseSoldier(model);}};
 }
