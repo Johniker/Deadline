@@ -74,6 +74,19 @@ export function makeBattleCue(kind,variant=0,rate=24000){
       return Math.tanh(1.32*(latch+step+lead+call*env(u,.009,.094)));
     });
   }
+  // Offline fallback for the checkpoint. Time the impact to the badge settling.
+  function medal(){
+    const air=filt(3100),body=filt(820);
+    return sample(1.04,t=>{
+      const n=air(noise()),low=body(n),u=t-.253;
+      const sweep=(n-low)*.16*Math.max(0,1-Math.abs(u)/.23);
+      const latch=(n-low)*(.38*env(t-.014,.001,.012)+.67*env(u,.001,.017)+.36*env(u-.036,.001,.012));
+      if(u<0)return sweep+latch;
+      const hit=(swoop(u,193,65.4,.02)+.42*tone(u,130.81))*env(u,.003,.121);
+      const tail=(.21*tone(u,196)+.08*tone(u,392)+.28*low)*env(u,.041,.19);
+      return Math.tanh(hit+latch+sweep+tail);
+    });
+  }
   function equip(){
    const f=filt(6700),l=filt(600);
    return sample(.51,t=>{
@@ -89,6 +102,7 @@ export function makeBattleCue(kind,variant=0,rate=24000){
   const machine=kind==='machine';
   let data;
   if(kind==='join')data=rally();
+  else if(kind==='medal')data=medal();
   else if(kind==='bonus')data=chime(variant);
   else if(kind==='equip')data=equip();
   else if(kind==='hit'||kind==='heavy')data=knock(kind==='heavy');

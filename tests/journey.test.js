@@ -130,6 +130,26 @@ test('crossing awards name the completed world and clear before the next fight',
   assert.equal(medalPose(JOURNEY.duration).opacity,0);
 });
 
+test('the medal sounds once on reveal, including after pauses and on a fresh replay',()=>{
+  const node=()=>({hidden:true,style:{},classList:{toggle(){}},querySelector:()=>node()});
+  const award=node(),heard=[];
+  const hud=mountBattleHud({insertAdjacentHTML(){},querySelector:s=>s==='.region-clear'?award:node()},
+    wave=>{assert.ok(!award.hidden&&award.style.opacity>0);heard.push(wave);});
+  const run={fromWave:3,elapsed:0};
+  const frame=(journey,mode='playing')=>hud({characters:{},reducedMotion:true},{journey,mode},1/60);
+  frame(run);
+  run.elapsed=.18;frame(run);frame(run,'paused');
+  assert.deepEqual(heard,[]);
+  run.elapsed=.28;frame(run);frame(run);
+  frame(run,'paused');frame(run);
+  assert.deepEqual(heard,[3]);
+  run.elapsed=3.3;frame(run);
+  frame({fromWave:6,elapsed:2.6});
+  assert.deepEqual(heard,[3]);
+  for(const fromWave of [6,9,12,15,3])frame({fromWave,elapsed:.3});
+  assert.deepEqual(heard,[3,6,9,12,15,3]);
+});
+
 test('one health marker follows the live boss above the head across camera moves and rebases',()=>{
   const node=()=>({hidden:true,style:{},classList:{toggle(){}},querySelector:()=>node(),setAttribute(k,v){this[k]=v;}});
   const bar=node(),award=node();

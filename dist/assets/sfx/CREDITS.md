@@ -24,6 +24,8 @@ Three original human zombie vocal recordings from zombiemoans_-_wav.zip, tracks 
 
 Additional voices: **Darsycho — Zombie moans**, CC0 1.0: https://opengameart.org/content/zombie-moans. Original Ogg file retained. Voiced excerpts from this recording and the three EmoPreben recordings are layered, without changing pitch, into a continuous stereo loop. Independent original-pitch groans and generated foot shuffles add foreground detail.
 
-## Squad salute
+## Location clearance (v0.55)
 
-- [Men Shouting Hey.wav by Jace](https://freesound.org/people/Jace/sounds/57204/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The [HQ MP3](https://cdn.freesound.org/previews/57/57204_60285-hq.mp3) is bundled as `squad-hey.mp3` and played at 94% speed after the final boss of each region.
+The checkpoint effect in `medal.mp3` blends original synthesized impacts, air and resonances with bass drum, mallet and cymbal samples from [VSCO 2 Community Edition](https://versilian-studios.com/vsco-community/) recordings by Versilian Studios, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+The instrument filenames, edits, tuning, envelopes and stereo mix are in `tools/medal.py`. To render the effect with NumPy and FFmpeg, run `python tools/medal.py /path/to/VSCO-2-CE` with the [source samples](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e).

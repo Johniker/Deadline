@@ -1,9 +1,11 @@
 import {CrowdAmbience,CROWD_BANK,crowdProfile} from './crowd-audio.js?v=0.29';
 export {CROWD_BANK,crowdProfile};
 import {weaponProfile} from './core.js?v=0.51';
-import {makeBattleCue,makeDrum,makeShot,SHOT_SPECS} from './sound-design.js?v=0.52';
+import {makeBattleCue,makeDrum,makeShot,SHOT_SPECS} from './sound-design.js?v=0.55';
 import {AdaptiveMusic,AUDIO_DEFAULTS} from './music.js?v=0.52';
-const CHEER_FILE='squad-hey.mp3';
+import {biomeForWave} from './biomes.js?v=0.39';
+// Transpose a single cached cue against the outgoing road tracks.
+const medalSemitones={city:0,desert:-1,snow:3,jungle:1,forest:2};
 export const VOICE_BANK=Array.from({length:8},(_,i)=>({roar:`boss-${i+1}.wav`,attack:`boss-attack-${i+1}.wav`,death:'boss-death.wav'}));
 const clamp=value=>Math.max(0,Math.min(1,Number(value)||0));
 function fade(param,value,time,constant=.035){param.cancelScheduledValues(time);param.setValueAtTime(param.value,time);param.setTargetAtTime(value,time,constant);}
@@ -33,15 +35,18 @@ export class AudioEngine{
     this._enabled=true;this._musicVolume=AUDIO_DEFAULTS.music;this._effectsVolume=AUDIO_DEFAULTS.effects;this._hordeVolume=AUDIO_DEFAULTS.horde;this.foreground=true;this.lastShot=-Infinity;this.lastImpact=-Infinity;this.buffers={};this.shotBuffers={};this.shotCounts={};this.shots=new Set();this.feet=new Set();this.footCount=0;this.nextFoot=0;this.tones=new Set();this.state={mode:'menu'};
   }
   applyMaster(){if(this.master)fade(this.master.gain,this.enabled&&this.foreground?.65:0,this.ctx.currentTime,.035);}
+  async loadEffect(url){
+    const response=await fetch(url);
+    if(!response.ok)throw Error('Sound load failed: '+url.pathname);
+    return this.ctx.decodeAudioData(await response.arrayBuffer());
+  }
   async loadVoices(){
-    const names=[...new Set([...CROWD_BANK,...VOICE_BANK.flatMap(b=>Object.values(b)),CHEER_FILE])];
+    const names=[...new Set([...CROWD_BANK,...VOICE_BANK.flatMap(b=>Object.values(b))])];
     const worker=async()=>{
       while(names.length){
         const name=names.shift();
         try{
-          const r=await fetch(new URL('./assets/sfx/'+name+'?v=0.10',import.meta.url));
-          if(!r.ok)throw Error('Voice load failed: '+name);
-          this.buffers[name]=await this.ctx.decodeAudioData(await r.arrayBuffer());
+          this.buffers[name]=await this.loadEffect(new URL('./assets/sfx/'+name+'?v=0.10',import.meta.url));
         }catch(error){console.warn(error);}
       }
     };
@@ -66,8 +71,11 @@ export class AudioEngine{
       for(const kind of Object.keys(SHOT_SPECS))
         this.shotBuffers[kind]=Array.from({length:3},(_,i)=>cache(makeShot(kind,i,rate)));
       this.percussion.rim=cache(makeDrum('rim',rate));
-      for(const kind of ['hit','heavy','break','join','bonus','equip'])
+      for(const kind of ['hit','heavy','break','join','bonus','equip','medal'])
         this.percussion[kind]=cache(makeBattleCue(kind,0,rate));
+      // Load once, independently of voices. Never delay a reveal on a slow connection.
+      this.medalReady=this.loadEffect(new URL('./assets/sfx/medal.mp3?v=0.55',import.meta.url))
+        .then(buffer=>this.medalBuffer=buffer).catch(error=>console.warn(error));
       this.decoded=this.loadVoices().catch(error=>console.warn(error));
       this.music=new AdaptiveMusic(this.ctx,this.musicGain);this.music.setForeground(this.foreground);this.music.setState(this.state);this.footTimer=setInterval(()=>this.runningStep(),90);
     }
@@ -95,6 +103,7 @@ export class AudioEngine{
     source.connect(gain);gain.connect(this.effectsGain);group.add(source);
     source.onended=()=>{group.delete(source);source.disconnect();gain.disconnect();};
     source.start(at);
+    return source;
   }
   runningStep(){
     if(!this.state.journey||this.state.mode!=='playing'||!this.enabled||!this.foreground||this.ctx?.state!=='running'||this.effectsVolume===0)return;
@@ -154,28 +163,26 @@ export class AudioEngine{
     const file=VOICE_BANK[index%8]?.[mode],buffer=this.buffers[file];if(!buffer)return false;this.stopVoice();
     const source=this.ctx.createBufferSource(),gain=this.ctx.createGain(),t=this.ctx.currentTime;
     source.buffer=buffer;source.playbackRate.value=1;
-    const level=gate ? .27 : mode==='attack' ? .36 : mode==='death' ? .4 : .52;
+    const level=gate ? .092 : mode==='attack' ? .36 : mode==='death' ? .4 : .52;
     gain.gain.setValueAtTime(0,t);
     gain.gain.linearRampToValueAtTime(level,t+.012);
     if(gate){
-      // Ease the roar away before the team answers it on the next beat.
-      gain.gain.setValueAtTime(level,t+.49);
-      gain.gain.linearRampToValueAtTime(0,t+.91);
+      // The final growl recedes as the medal appears.
+      gain.gain.setValueAtTime(level,t+.13);
+      gain.gain.linearRampToValueAtTime(0,t+.37);
       this.duckMusic(.8,.76);
     }else this.duckMusic(buffer.duration);
     source.connect(gain);gain.connect(this.voiceGain);
     this.activeVoice={source,gain};source.onended=()=>{if(this.activeVoice?.source===source)this.activeVoice=null;source.disconnect();gain.disconnect();};source.start(t);return{file,duration:buffer.duration};
   }
-  celebrate(){
+  playMedal(fromWave){
     if(!this.enabled||!this.foreground||!this.effectsVolume||this.ctx?.state!=='running')return;
-    const t=this.ctx.currentTime;
-    // Impact on the medal reveal, then a group shout once the roar fades.
-    const cheer=this.buffers[CHEER_FILE];
-    if(cheer)this.cue(this.rewards,cheer,t+.96,.26,.94);
-    this.cue(this.rewards,this.percussion.heavy,t+.51,.16,.83);
+    const road=this.state.soundtrack!=='original'&&this.state.soundtrack!=='dusk';
+    const shift=road?medalSemitones[biomeForWave(fromWave).id]:0;
+    const buffer=this.medalBuffer||this.percussion.medal;
+    return this.cue(this.rewards,buffer,this.ctx.currentTime,this.medalBuffer ? .068 : .102,2**(shift/12));
   }
   event(e){
-    if(e.type==='journeyStart')this.celebrate();
     if(e.type==='boss')this.voice(e.voice);if(e.type==='warning')this.voice(e.voice,'attack');if(e.type==='kill'&&e.kind==='boss')this.voice(e.voice,'death',e.wave%3===0);
     if(e.type==='shoot')this.shot(e.kind);
     if(e.type==='impact'&&e.size===.5)this.impact(e);

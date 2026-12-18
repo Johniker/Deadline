@@ -63,11 +63,11 @@ const markup=`
     <span></span>
   </div>`;
 
-export function mountBattleHud(host){
+export function mountBattleHud(host,onReveal){
   host.insertAdjacentHTML('beforeend',markup);
   const meter=host.querySelector('.boss-meter'),fill=meter.querySelector('b'),chip=meter.querySelector('i');
   const medal=host.querySelector('.region-clear'),title=medal.querySelector('strong'),waves=medal.querySelector('span'),glint=medal.querySelector('i');
-  let point,lastBoss,lastRegion,previousHp,trail;
+  let point,lastBoss,lastRegion,soundedRun,previousHp,trail;
 
   function health(scene,b,dt){
     const opacity=bossVisibility(b);
@@ -126,6 +126,12 @@ export function mountBattleHud(host){
     glint.style.transform='translateX('+(p.shine*770)+'%) skew(-24deg)';
     glint.style.opacity=reduce?0:Math.sin(p.shine*Math.PI)*.74;
     if(medal.hidden)medal.hidden=false;
+    // The title is becoming readable. The impact lands as the badge settles.
+    // Keep this separate from lastRegion, which is cleared on pause.
+    if(soundedRun!==run&&p.opacity>=.44&&run.elapsed<.6){
+      soundedRun=run;
+      onReveal?.(run.fromWave);
+    }
   }
   return (scene,game,dt)=>{
     const active=game.mode==='playing';

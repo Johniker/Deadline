@@ -2,26 +2,42 @@
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DEADLANE · Из города в пустыню</title>
-<link rel="stylesheet" href="/style.css?v=0.52">
+<link rel="stylesheet" href="/style.css?v=0.55">
 <style>
-nav{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;padding:5px;border:1px solid #78acc05e;background:#0b1c31ea;border-radius:14px;align-items:center;gap:4px;white-space:nowrap;font:bold clamp(11px,3.35vw,15px) system-ui}
-nav button,nav a{border-radius:10px;padding:10px clamp(6px,2.4vw,16px);color:#eafaff;background:#234361}
-nav button:first-child{background:#ffcf56;color:#10243b}
+nav{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:6px;border:1px solid #78acc05e;background:#0b1c31f5;border-radius:16px;white-space:nowrap;font:bold clamp(11px,3.35vw,15px) system-ui;box-shadow:0 6px 24px #020d2099}
+.controls{display:flex;gap:5px;align-items:stretch}
+nav button,nav a{flex:auto;border-radius:10px;padding:10px clamp(6px,2.4vw,16px);color:#eafaff;background:#234361;text-align:center;text-decoration:none}
+#run{background:#ffcf56;color:#10243b}
+#medal{background:#176c78;color:#e5fff9}
 nav button:disabled{opacity:.55}
-@media(max-height:520px){nav{left:auto;right:5px;transform:none;flex-direction:column;align-items:stretch;text-align:center;font-size:12px}}
+#problem{font-size:12px;color:#ffd9ab;text-align:center;margin:0 0 6px}
+@media(max-width:470px){nav button,nav a{padding:10px 6px}nav{width:min(96vw,390px);font-size:clamp(10px,3vw,13px)}}
+@media(max-height:520px) and (orientation:landscape){nav{left:auto;right:5px;width:auto;transform:none;font-size:12px}.controls{flex-direction:column}nav button,nav a{padding:7px 9px}}
 </style></head>
 <body class="in-game">
 <canvas id="game"></canvas><div class="vignette"></div>
 <div id="hud"><div class="wave-badge" id="wave">ВОЛНА 3</div></div>
-<nav><button id="run" disabled>Загрузка…</button><button id="join" disabled>Звук +1</button><button id="again" disabled>Заново</button><a href="/">В игру</a></nav>
+<nav aria-label="Демо перехода">
+  <p id="problem" role="alert" hidden>Не удалось загрузить звук. Попробуйте ещё раз.</p>
+  <div class="controls">
+    <button id="run" disabled>Загрузка…</button><button id="medal" disabled>Награда</button>
+    <button id="join" disabled>Звук +1</button>
+    <button id="again" disabled>Заново</button><a href="/">В игру</a>
+  </div>
+</nav>
 <script type="module">
 import {Game} from '/core.js?v=0.51';
 import {GameScene} from '/scene.js?v=0.51';
-import {AudioEngine,combatAudioState} from '/audio.js?v=0.52';
-import {mountBattleHud} from '/battle-hud.js?v=0.52';
+import {AudioEngine,combatAudioState} from '/audio.js?v=0.55';
+import {mountBattleHud} from '/battle-hud.js?v=0.53';
 import {seeded,createTacticalController} from './policies.js';
 const $=id=>document.getElementById(id);
-const scene=new GameScene($('game')),audio=new AudioEngine(),hud=mountBattleHud($('hud'));
+const scene=new GameScene($('game')),audio=new AudioEngine();
+let preview,previewSound,request=0;
+const hud=mountBattleHud($('hud'),wave=>{
+  const sound=audio.playMedal(wave);
+  if(preview)previewSound=sound;
+});
 const volume=audio.musicVolume;
 await scene.ready;
 let game,move,decision,playing=false,done=false,acc=0;
@@ -42,6 +58,9 @@ function sync(){
   audio.sync(state);
 }
 function run(on){
+  if(on)stopPreview();
+  $('medal').hidden=on||!!game.journey;
+  $('problem').hidden=true;
   playing=on;
   audio.musicVolume=on?volume:0;
   $('run').textContent=on?'Пауза':done?'Повторить':'Смотреть';
@@ -51,19 +70,47 @@ function run(on){
 prepare();run(false);
 $('run').onclick=()=>{if(done)prepare();run(!playing);};
 $('again').onclick=()=>{prepare();run(true);};
-$('join').onclick=()=>{
+function stopPreview(){
+  request++;
+  previewSound?.stop();
+  previewSound=null;
+  if(preview)hud(scene,game,0);
+  preview=null;
+}
+async function listen(choice){
+  stopPreview();
+  const id=request;
+  $('problem').hidden=true;
   sync();audio.unlock();
-  const play=()=>audio.event({type:'pickup',kind:'squad',chain:1});
-  if(audio.ctx?.state==='suspended')audio.ctx.resume().then(play);else play();
-};
+  try{
+    if(!audio.ctx)throw Error('Web Audio unavailable');
+    if(audio.ctx.state==='suspended')await audio.ctx.resume();
+    if(choice==='medal')await audio.medalReady;
+    if(request!==id||document.hidden)return;
+    if(choice==='join')return audio.event({type:'pickup',kind:'squad',chain:1});
+    preview={mode:'playing',journey:{fromWave:3,elapsed:0}};
+  }catch(error){
+    if(id===request)$('problem').hidden=false;
+    console.warn(error);
+  }
+}
+$('join').onclick=()=>listen('join');
+$('medal').onclick=()=>listen('medal');
 for(const el of document.querySelectorAll('button'))el.disabled=false;
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)run(false);audio.setForeground(!document.hidden);});
 window.addEventListener('pagehide',()=>audio.dispose());
 let last=performance.now(),poll=0,paint=true;
 window.addEventListener('resize',()=>{paint=true;});
 function frame(now){
-  const dt=playing?Math.min(.05,(now-last)/1000):0;
+  const elapsed=Math.min(.05,(now-last)/1000);
+  const dt=playing?elapsed:0;
   last=now;acc+=dt;
+  // Replay just the real award over a frozen frame, without stepping the fight.
+  if(preview){
+    preview.journey.elapsed+=elapsed;
+    hud(scene,preview,0);
+    if(preview.journey.elapsed>=3.3)stopPreview();
+  }
   if(!playing&&!paint){requestAnimationFrame(frame);return;}
   paint=false;
   while(acc>=1/60&&playing){
@@ -79,7 +126,7 @@ function frame(now){
   const wave='ВОЛНА '+(game.journey?.fromWave??game.wave);
   if($('wave').textContent!==wave)$('wave').textContent=wave;
   scene.render(game,dt,audio.beat);
-  hud(scene,game,dt);
+  if(!preview)hud(scene,game,dt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

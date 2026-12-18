@@ -1,8 +1,8 @@
-import {mountBattleHud} from './battle-hud.js?v=0.52';
+import {mountBattleHud} from './battle-hud.js?v=0.53';
 import {mountSettings} from './settings.js?v=0.47';
 import {mountRanking} from './leaderboard-ui.js?v=0.31';
 import {Game,weaponName,WEAPONS} from './core.js?v=0.51';
-import {AudioEngine,combatAudioState} from './audio.js?v=0.52';
+import {AudioEngine,combatAudioState} from './audio.js?v=0.55';
 import {storage,watchVisibility} from './platform.js?v=0.29';
 import {biomeForWave} from './biomes.js?v=0.39';
 import {rosterForStyle} from './bosses.js?v=0.39';
@@ -32,9 +32,9 @@ const icons={
 };
 const svg=name=>`<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]||icons.power}</svg>`;
 for(const[id,icon]of Object.entries({'settings-open':'gear','settings-icon':'gear','rank-icon':'cup','result-cup':'cup',sound:'sound',pause:'pause','weapon-icon':'rifle','wave-icon':'wave','bestiary-icon':'skull','pause-symbol':'pause','result-symbol':'skull'}))$(id).innerHTML=svg(icon);
-const battleHud=mountBattleHud($('hud'));
 const ranking=mountRanking();
 const audio=new AudioEngine();audio.enabled=storage.get('sound',true);audio.musicVolume=storage.get('music-volume',.26);audio.effectsVolume=storage.get('effects-volume',.72);audio.hordeVolume=storage.get('horde-volume',.45);let scene,announcementTimer,toastTimer,prev=performance.now(),keys=new Set();
+const battleHud=mountBattleHud($('hud'),wave=>audio.playMedal(wave));
 const settings=mountSettings(storage,()=>scene,switchEnemies);
 const show=(id,on=true)=>$(id).classList.toggle('hidden',!on);
 const clock=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;

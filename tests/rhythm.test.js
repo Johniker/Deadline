@@ -130,7 +130,7 @@ test('maximum continuous machine fire is bounded with no per-bullet hit sets',()
 });
 
 test('battle sounds stay bounded, pitched recruitment resets and pause cuts cues',()=>{
-  for(const name of ['hit','heavy','break','join','equip']){
+  for(const name of ['hit','heavy','break','join','equip','medal']){
     const pcm=makeBattleCue(name,0,24000);
     assert.equal(Math.abs(pcm[0]),0);
     assert.equal(Math.abs(pcm.at(-1)),0);
@@ -182,17 +182,45 @@ test('recruit cue has a second attack, leaves the bonus sound distinct and stays
   assert.ok([...audio.rewards][0].playbackRate.value<=1.06);
 });
 
-test('the squad cheers once at a gate and respects pause, mute and effects volume',()=>{
+test('only the medal reveal plays the clearance cue, using the normal effects controls',()=>{
   const {audio,starts,stops}=fixture();
-  audio.buffers['squad-hey.mp3']={};
-  audio.event({type:'bossDefeated',finalBoss:false});
-  assert.equal(starts.length,0);
+  audio.percussion.medal={};
+  audio.event({type:'bossDefeated',finalBoss:true});
   audio.event({type:'journeyStart'});
-  assert.equal(starts.length,2);
-  assert.deepEqual([...starts].sort(),[3.51,3.96]);
+  assert.equal(starts.length,0);
+  audio.playMedal(3);
+  assert.deepEqual(starts,[audio.ctx.currentTime]);
+  const [cue]=audio.rewards;
+  assert.equal(cue.buffer,audio.percussion.medal);
+  assert.equal(cue.playbackRate.value,1);
   audio.sync({mode:'paused'});
-  assert.equal(stops.length,2);
-  audio.enabled=false;audio.event({type:'journeyStart'});
-  audio.enabled=true;audio.effectsVolume=0;audio.event({type:'journeyStart'});
-  assert.equal(starts.length,2);
+  assert.equal(stops.length,1);
+  audio.enabled=false;audio.playMedal(6);
+  audio.enabled=true;audio.foreground=false;audio.playMedal(6);
+  audio.foreground=true;audio.effectsVolume=0;audio.playMedal(6);
+  assert.equal(starts.length,1);
+});
+
+test('the checkpoint impact follows the outgoing location and respects pause and mute',()=>{
+  const {audio,starts,stops}=fixture();
+  const impact=audio.medalBuffer={};
+  audio.state.soundtrack='classic';
+  for(const wave of [3,6,9,12,15])audio.playMedal(wave);
+  const cues=[...audio.rewards];
+  assert.ok(cues.every(c=>c.buffer===impact));
+  assert.deepEqual(cues.map(c=>c.playbackRate.value),[0,-1,3,1,2].map(n=>2**(n/12)));
+  audio.sync({mode:'paused'});
+  assert.equal(stops.length,5);
+  audio.effectsVolume=0;
+  audio.playMedal(3);
+  assert.equal(starts.length,5);
+});
+
+test('the offline impact peaks as the badge settles and fades below the music',()=>{
+  const rate=24000,pcm=makeBattleCue('medal',0,rate);
+  const energy=(a,b)=>{const s=pcm.slice(a*rate,b*rate);return Math.sqrt(s.reduce((sum,v)=>sum+v*v,0)/s.length);};
+  assert.ok(pcm.length<=1.1*rate);
+  const impact=energy(.25,.33);
+  assert.ok(impact>3*energy(.15,.23));
+  assert.ok(energy(.85,1)<impact*.1);
 });

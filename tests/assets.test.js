@@ -6,6 +6,13 @@ import {biomeForWave,BIOMES} from '../dist/biomes.js';
 import {VOICE_BANK} from '../dist/audio.js';
 import {createHash} from 'node:crypto';
 const asset=name=>fs.readFileSync(new URL('../dist/assets/'+name,import.meta.url));
+test('the checkpoint sound uses one small local MP3 with source credits',()=>{
+  const file=asset('sfx/medal.mp3');
+  assert.ok(file.length>10000&&file.length<40000);
+  assert.ok(file.toString('ascii',0,3)==='ID3'||(file.readUInt16BE(0)&0xffe0)===0xffe0);
+  assert.match(asset('sfx/CREDITS.md').toString(),/VSCO 2 Community Edition/);
+});
+
 test('all eight boss files contain embedded PBR textures and functioning rig/clip references',()=>{
   for(const boss of BOSSES){const b=asset('models/'+boss.model+'.glb');assert.equal(b.readUInt32LE(0),0x46546c67);assert.equal(b.readUInt32LE(8),b.length);const j=JSON.parse(b.subarray(20,20+b.readUInt32LE(12)).toString());assert.ok(j.skins[0].joints.length>=40);for(const name of ['Zombie Idle','Zombie Attack','Zombie Shamble'])assert.ok(j.animations.some(a=>a.name===name));assert.ok(j.images.length>=1);assert.ok(j.images.every(i=>i.bufferView!==undefined));assert.ok(j.buffers.every(b=>!b.uri));for(const animation of j.animations)for(const ch of animation.channels){assert.ok(j.nodes[ch.target.node]);const sampler=animation.samplers[ch.sampler];assert.ok(j.accessors[sampler.input].count>=2);assert.ok(j.accessors[sampler.output].count>=2);}}
 });
