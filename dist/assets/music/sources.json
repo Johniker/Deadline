@@ -132,62 +132,58 @@
   },
   {
     "file": "rush-desert.mp3",
-    "title": "Dust Run",
-    "author": "DeadLane / tebruno99",
+    "title": "A Flawless Getaway",
+    "author": "vitalezzz",
+    "license": "CC0 1.0",
+    "source": "https://opengameart.org/content/a-flawless-getaway",
+    "original": "a_flawless_getaway_loop.mp3",
+    "sourceBpm": 130,
+    "startBar": 8,
+    "preservePitch": false,
     "bpm": 110,
     "bars": 48,
-    "source": "tools/road_music.py",
-    "sample": {
-      "author": "tebruno99",
-      "source": "https://opengameart.org/content/the-rush",
-      "license": "CC0 1.0",
-      "original": "The Rush.mp3"
-    },
-    "changes": "Original desert score using resampled bass notes from the intro of The Rush."
+    "changes": "Looped excerpt with a two-bar crossfade adjusted to 110 BPM, loudness matched and encoded as 128 kbps MP3 using tools/import_music.py."
   },
   {
     "file": "rush-snow.mp3",
-    "title": "Cold Front",
-    "author": "DeadLane / tebruno99",
+    "title": "Singularity (Action)",
+    "author": "vitalezzz",
+    "license": "CC0 1.0",
+    "source": "https://opengameart.org/content/singularity-0",
+    "original": "singularity_action_0.mp3",
+    "sourceBpm": 93,
+    "startBar": 8,
+    "preservePitch": true,
     "bpm": 110,
     "bars": 48,
-    "source": "tools/road_music.py",
-    "sample": {
-      "author": "tebruno99",
-      "source": "https://opengameart.org/content/the-rush",
-      "license": "CC0 1.0",
-      "original": "The Rush.mp3"
-    },
-    "changes": "Original snow score using resampled bass notes from the intro of The Rush."
+    "changes": "Looped excerpt with a two-bar crossfade adjusted to 110 BPM, loudness matched and encoded as 128 kbps MP3 using tools/import_music.py."
   },
   {
     "file": "rush-jungle.mp3",
-    "title": "Under Canopy",
-    "author": "DeadLane / tebruno99",
+    "title": "Chase!",
+    "author": "Wolfgang_",
+    "license": "CC0 1.0",
+    "source": "https://opengameart.org/content/chase",
+    "original": "Chase.ogg",
+    "sourceBpm": 150,
+    "startBar": 0,
+    "preservePitch": false,
     "bpm": 110,
     "bars": 48,
-    "source": "tools/road_music.py",
-    "sample": {
-      "author": "tebruno99",
-      "source": "https://opengameart.org/content/the-rush",
-      "license": "CC0 1.0",
-      "original": "The Rush.mp3"
-    },
-    "changes": "Original jungle score using resampled bass notes from the intro of The Rush."
+    "changes": "Full loop adjusted to 110 BPM, loudness matched and encoded as 128 kbps MP3 using tools/import_music.py."
   },
   {
     "file": "rush-forest.mp3",
-    "title": "Black Pines",
-    "author": "DeadLane / tebruno99",
+    "title": "Neural Malfunction",
+    "author": "vitalezzz",
+    "license": "CC0 1.0",
+    "source": "https://opengameart.org/content/neural-malfunction",
+    "original": "neural_malfunction_0.mp3",
+    "sourceBpm": 113,
+    "startBar": 8,
+    "preservePitch": false,
     "bpm": 110,
     "bars": 48,
-    "source": "tools/road_music.py",
-    "sample": {
-      "author": "tebruno99",
-      "source": "https://opengameart.org/content/the-rush",
-      "license": "CC0 1.0",
-      "original": "The Rush.mp3"
-    },
-    "changes": "Original forest score using resampled bass notes from the intro of The Rush."
+    "changes": "Looped excerpt with a two-bar crossfade adjusted to 110 BPM, loudness matched and encoded as 128 kbps MP3 using tools/import_music.py."
   }
 ]

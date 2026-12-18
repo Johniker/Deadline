@@ -67,7 +67,7 @@ export function collectorPolicy(g){
   const right=pads.find(q=>q.x>0),left=pads.find(q=>q.x<0);
   if(warning)return Math.abs(warning.x)<2?(right?LANES.weapon:LANES.squad):0;
   if(arrival>3.9){
-    const power=g.damage*p.power*(g.squad+g.reserve)/(g.fireInterval*p.cadence);
+    const power=g.damage*p.power*g.firepower/(g.fireInterval*p.cadence);
     const enough=q=>q&&(!g.boss||(5.5-g.boss.z)/waveConfig(g.wave).bossSpeed>
       g.boss.hp/(power*(p.bossFactor||1))+(6-q.z)/p.speed+q.hp/power+1.4);
     if(enough(right)&&right.kind==='weapon'&&!g.weaponDrops.length)return right.x;

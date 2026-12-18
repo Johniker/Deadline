@@ -121,7 +121,7 @@ function normalizeMatrix(scene,height){
 }
 export async function bakeAnimation(asset,names,mobile=false){
   const scene=cloneSkeleton(asset.scene),normalizer=normalizeMatrix(scene,1.9),mixer=new T.AnimationMixer(scene),parts=[];
-  scene.traverse(m=>{if(m.isMesh){const geometry=m.geometry.clone(),working=geometry.clone();parts.push({source:m,geometry,working,groups:smoothGroups(geometry),count:geometry.attributes.position.count,material:m.material});}});
+  scene.traverse(m=>{if(m.isMesh){const geometry=m.geometry.clone(),working=geometry.clone();parts.push({source:m,gear:asset.soldier&&veteranGear[m.material.name]?m.material.name:null,geometry,working,groups:smoothGroups(geometry),count:geometry.attributes.position.count,material:m.material});}});
   const clips={},samples=[];
   for(const name of names){const clip=asset.animations.find(a=>a.name===name);if(!clip)continue;const count=asset.creature?(mobile?15:23):mobile?Math.min(22,Math.max(9,Math.ceil(clip.duration*15))):Math.min(40,Math.max(12,Math.ceil(clip.duration*24)));clips[name]={start:samples.length,count,duration:clip.duration};for(let i=0;i<count;i++)samples.push({clip,t:clip.duration*i/(count-1)});}
   // Frames are tightly packed. The vertex shader already addresses them by linear index.
@@ -172,9 +172,50 @@ function inlays(shader){
   shader.fragmentShader='varying float vSpark;\n'+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*(vSpark*1.65+.08);');
 }
+// Paint the actual helmet, vest and sleeves in bind space. The markings follow
+// the rig through every pose, including the low-detail mobile mesh.
+const veteranGear={
+  Helmet_Olive:`
+    float stripe=smoothstep(.015,.021,abs(kit.x));
+    float rim=smoothstep(1.704,1.713,kit.y);
+    trim=stripe*(.15+.85*rim);
+    shade=.48+.68*smoothstep(1.718,1.804,kit.y);
+    paint=1.0;`,
+  Olive_Drab:`
+    float chevron=kit.y+.62*abs(kit.x)-1.207;
+    float badge=1.0-smoothstep(.025,.034,min(abs(chevron),abs(chevron-.105)));
+    trim=max(badge*(1.0-smoothstep(.115,.13,abs(kit.x))),smoothstep(.15,.16,abs(kit.x)));
+    shade=.84;
+    paint=1.0;`,
+  Camo:`
+    paint=smoothstep(1.0,1.10,kit.y);
+    trim=smoothstep(1.29,1.34,kit.y)*smoothstep(.115,.19,abs(kit.x));
+    shade=.48+.5*smoothstep(1.335,1.48,kit.y);`
+};
+function wireVeteran(shader,gear){
+  shader.vertexShader='attribute float soldierRank; varying vec4 vKit;\n'+shader.vertexShader;
+  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',
+    'vKit=vec4(position,soldierRank);\n#include <begin_vertex>');
+  shader.fragmentShader='varying vec4 vKit;\n'+shader.fragmentShader;
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+    #include <map_fragment>
+    vec3 rankGlow=vec3(0.);
+    if(vKit.w>.5){
+      vec3 kit=vKit.xyz;
+      float paint=0.0,trim=0.0,shade=1.0;
+      ${veteranGear[gear]}
+      vec3 enamel=shade*(vKit.w<1.5 ? vec3(1.,.421,.028) : vec3(.22,.86,1.));
+      vec3 vest=vec3(.014,.047,.085)+diffuseColor.rgb*.14;
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vest,enamel,trim),paint);
+      rankGlow=enamel*trim*paint*.48;
+    }`);
+  shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+    '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=rankGlow;');
+}
 function wireAnimation(material,part,depth=false){
   material.onBeforeCompile=shader=>{
     if(!depth&&part.geometry.attributes.spark)inlays(shader);
+    if(!depth&&part.gear)wireVeteran(shader,part.gear);
     Object.assign(shader.uniforms,{posePositions:{value:part.positionTexture},poseNormals:{value:part.normalTexture},poseSize:{value:new T.Vector2(part.width,part.height)},poseStride:{value:part.stride}});
     shader.vertexShader=vatCode+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=normalize(mix(readPose(poseNormals,animFrame.x),readPose(poseNormals,animFrame.y),animFrame.z));\n#ifdef USE_TANGENT\nvec3 objectTangent=vec3(tangent.xyz);\n#endif');
@@ -184,20 +225,27 @@ function wireAnimation(material,part,depth=false){
     if(!depth)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat paintedLight=mix(.70,1.10,smoothstep(.08,1.75,vActorHeight));float pigment=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb=mix(vec3(pigment),diffuseColor.rgb,1.08)*paintedLight;');
     if(!depth)shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.35,.15,.07)*vActorHit;');
   };
-  material.customProgramCacheKey=()=>`animated-v4-${!!part.geometry.attributes.spark}-${depth?'depth':'surface'}`;return material;
+  material.customProgramCacheKey=()=>`animated-v5-${part.gear||'plain'}-${!!part.geometry.attributes.spark}-${depth?'depth':'surface'}`;return material;
 }
 const dummy=new T.Object3D();
 export class AnimatedBatch{
   constructor(asset,parent,capacity=270,shadows=true){
     this.asset=asset;this.capacity=capacity;this.group=new T.Group();parent.add(this.group);this.parts=[];
+    const ranks=asset.parts.some(p=>p.gear)?new T.InstancedBufferAttribute(new Float32Array(capacity),1):null;
+    this.ranks=ranks;
     for(const part of asset.parts){
       const geometry=part.geometry.clone(),frames=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3),alpha=new T.InstancedBufferAttribute(new Float32Array(capacity),1),hit=new T.InstancedBufferAttribute(new Float32Array(capacity),1);
+      if(part.gear)geometry.setAttribute('soldierRank',ranks);
       geometry.setAttribute('animFrame',frames);geometry.setAttribute('actorAlpha',alpha);geometry.setAttribute('actorHit',hit);
       const material=wireAnimation(part.material.clone(),part),mesh=new T.InstancedMesh(geometry,material,capacity);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.castShadow=shadows;mesh.receiveShadow=false;mesh.frustumCulled=false;mesh.count=0;mesh.customDepthMaterial=wireAnimation(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),part,true);this.group.add(mesh);this.parts.push({mesh,frames,alpha,hit});
     }
   }
   update(actors){
     const n=Math.min(actors.length,this.capacity);
+    if(this.ranks&&n){
+      for(let i=0;i<n;i++)this.ranks.setX(i,actors[i].rank||0);
+      this.ranks.needsUpdate=true;
+    }
     for(const part of this.parts){part.mesh.count=n;part.mesh.visible=n>0;if(!n)continue;
       for(let i=0;i<n;i++){const a=actors[i],clip=this.asset.clips[a.clip]||Object.values(this.asset.clips)[0],phase=a.once?Math.min(.99999,Math.max(0,a.time/clip.duration)):((a.time/clip.duration)%1+1)%1,frame=phase*(clip.count-1),lo=Math.floor(frame),hi=Math.min(clip.count-1,lo+1);
         part.frames.setXYZ(i,clip.start+lo,clip.start+hi,frame-lo);part.alpha.setX(i,a.alpha??1);part.hit.setX(i,a.hit||0);

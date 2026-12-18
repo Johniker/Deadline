@@ -144,11 +144,11 @@ test('battle sounds stay bounded, pitched recruitment resets and pause cuts cues
   assert.equal(stops.length,3);
 });
 
-test('rocket sections sustain the plasma rhythm, including with losses and reserve soldiers',()=>{
+test('rocket sections sustain the plasma rhythm, including with losses and veteran ranks',()=>{
   for(const squad of [1,3,7,17,30]){
     const g=new Game();
     g.start();
-    g.enemies=[];g.targets=[];g.squad=squad;g.reserve=squad===30?4:0;
+    g.enemies=[];g.targets=[];g.squad=squad;g.promotions=squad===30?4:0;
     g.fireTimer=0;g.fireInterval=.36;g.weaponLevel=g.equippedWeapon=3;
     const profile=weaponProfile(3);
     const events=[];
@@ -163,10 +163,36 @@ test('rocket sections sustain the plasma rhythm, including with losses and reser
     assert.equal(events.length,5);
     assert.ok(events.slice(1).every((t,i)=>t-events[i]<=.134));
     assert.equal(g.shots,Math.max(5,squad));
-    assert.ok(Math.abs(damage-g.damage*(squad+g.reserve)*profile.power)<1e-6);
+    assert.ok(Math.abs(damage-g.damage*(squad+g.promotions)*profile.power)<1e-6);
     assert.ok(Math.abs(pulseInterval(g.fireInterval,profile)-pulseInterval(g.fireInterval,weaponProfile(2)))<1e-10);
     const intensity=musicIntensity(combatAudioState(g));
     g.selectWeapon(2);
     assert.equal(musicIntensity(combatAudioState(g)),intensity);
   }
+});
+
+test('recruit cue has a second attack, leaves the bonus sound distinct and stays low across a chain',()=>{
+  const pcm=makeBattleCue('join'),bonus=makeBattleCue('bonus');
+  const level=(a,b)=>Math.max(...pcm.slice(Math.floor(24000*a),Math.floor(24000*b)).map(Math.abs));
+  assert.notDeepEqual(pcm.slice(0,96),bonus.slice(0,96));
+  assert.ok(level(.08,.14)>level(.062,.074)*1.5);
+  assert.ok(level(.25,.33)<.25);
+  const {audio}=fixture();
+  audio.event({type:'pickup',kind:'squad',chain:5});
+  assert.ok([...audio.rewards][0].playbackRate.value<=1.06);
+});
+
+test('the squad cheers once at a gate and respects pause, mute and effects volume',()=>{
+  const {audio,starts,stops}=fixture();
+  audio.buffers['squad-hey.mp3']={};
+  audio.event({type:'bossDefeated',finalBoss:false});
+  assert.equal(starts.length,0);
+  audio.event({type:'journeyStart'});
+  assert.equal(starts.length,2);
+  assert.deepEqual([...starts].sort(),[3.51,3.96]);
+  audio.sync({mode:'paused'});
+  assert.equal(stops.length,2);
+  audio.enabled=false;audio.event({type:'journeyStart'});
+  audio.enabled=true;audio.effectsVolume=0;audio.event({type:'journeyStart'});
+  assert.equal(starts.length,2);
 });

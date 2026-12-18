@@ -6,14 +6,14 @@ export const REGION_FADE_SECONDS=8*60/BPM;
 const LOOP_SECONDS=48*4*60/BPM;
 const instrument=(file,title,version='0.42')=>({file,title,bpm:BPM,author:'DeadLane',gain:.34,version});
 const dusk=(name,title)=>instrument('dusk-'+name+'.mp3',title,'0.43');
-const road=(region,title)=>({...instrument('rush-'+region+'.mp3',title,'0.49'),author:'DeadLane / tebruno99',gain:.32});
+const road=(region,title,author)=>({...instrument('rush-'+region+'.mp3',title,'0.50'),author,gain:.32});
 export const MUSIC_TRACKS=Object.freeze({
  menu:{file:'technovillain.mp3',title:'Technovillain',author:'Joth',bpm:121,gain:.34,version:'0.40'},
  classic:{file:'the-rush-classic.mp3',title:'The Rush',author:'tebruno99',bpm:BPM,gain:.34,version:'0.47'},
- 'rush-desert':road('desert','Dust Run'),
- 'rush-snow':road('snow','Cold Front'),
- 'rush-jungle':road('jungle','Under Canopy'),
- 'rush-forest':road('forest','Black Pines'),
+ 'rush-desert':road('desert','A Flawless Getaway','vitalezzz'),
+ 'rush-snow':road('snow','Singularity (Action)','vitalezzz'),
+ 'rush-jungle':road('jungle','Chase!','Wolfgang_'),
+ 'rush-forest':road('forest','Neural Malfunction','vitalezzz'),
  backing:{...instrument('the-rush.mp3','The Rush (DeadLane mix)'),author:'DeadLane / tebruno99'},
  game:instrument('afterglow.mp3','Afterglow'),
  desert:instrument('sunstrike.mp3','Sunstrike'),
@@ -176,15 +176,19 @@ export class AdaptiveMusic{
   this.audible=this.current;
   const betweenWorlds=previous&&previous!=='menu'&&this.current!=='menu';
   const sameScore=backingFor(previous)===backingFor(this.current);
-  const duration=betweenWorlds ? REGION_FADE_SECONDS/rate/(sameScore?1:2) : (previous ? .8 : .32);
-  this.fade={start:t,duration};
+  const gate=!!(betweenWorlds&&sameScore&&this.state.runRemaining>0);
+  // Follow the run instead of ending the fade midway. Late downloads
+  // still get at least a full bar, even if it runs into the next fight.
+  const duration=gate ? clamp(this.state.runRemaining-.48,4*60/BPM,16*60/BPM)
+    : betweenWorlds ? REGION_FADE_SECONDS/rate/(sameScore?1:2) : (previous ? .8 : .32);
+  this.fade={start:t,duration,gate};
   for(const [name,track] of this.tracks){
    track.from=track.power;
    track.to=Number(this.wanted(name));
   }
  }
  tick(){
-  const t=this.ctx.currentTime,dt=Math.min(.2,Math.max(0,t-this.lastTime));
+  const t=this.ctx.currentTime,elapsed=Math.max(0,t-this.lastTime),dt=Math.min(.2,elapsed);
   this.lastTime=t;
   if(this.ctx.state!=='running'||!this.foreground||!this.current)return;
   const response=this.targetIntensity>this.intensity ? .46 : 1.55;
@@ -194,9 +198,11 @@ export class AdaptiveMusic{
   // A cancellation can settle after a fast reversal or a tab restore.
   this.startCurrent();
   if(this.current!==this.audible&&this.prepared())this.transition(t,rate);
+  if(this.fade?.gate&&this.state.mode==='paused')this.fade.start+=elapsed;
   const fraction=this.fade?clamp((t-this.fade.start)/this.fade.duration):1;
   // Blend power, not amplitude. An interrupted fade starts at the current levels.
-  const blend=fraction===1?1:Math.sin(Math.PI*fraction/2)**2;
+  const progress=this.fade?.gate?fraction*fraction*(3-2*fraction):fraction;
+  const blend=progress===1?1:Math.sin(Math.PI*progress/2)**2;
   for(const [name,track] of this.tracks){
    const {media,bus,filter}=track;
    if(this.fade)track.power=track.from+(track.to-track.from)*blend;

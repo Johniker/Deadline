@@ -1,3 +1,4 @@
+import {bossVisibility,clearedTitle,medalPose,mountBattleHud} from '../dist/battle-hud.js';
 import * as T from '../dist/vendor/three.module.js';import {cullRegion} from '../dist/region-culling.js';import test from 'node:test';import assert from 'node:assert/strict';import {Game,weaponProfile} from '../dist/core.js';import {JOURNEY,journeyPose,makeJourney,approachPose,routePose} from '../dist/journey.js';import {biomeForWave} from '../dist/biomes.js';import {bossGap} from '../dist/track.js';import {seeded,createTacticalController} from './policies.js';
 const shot=()=>({damage:1e9,remaining:1,hitIds:new Set()});
 function setup(wave=3){const events=[],g=new Game({random:()=>.5,onEvent:e=>events.push(e)});g.start();g.enemies=[];g.targets=[];g.wave=wave;g.marchDistance=60;g.walkDistance=60;g.marchSpeed=.65;g.bossQueue=[g.makeBoss(wave+1,-115),g.makeBoss(wave+2,-155),g.makeBoss(wave+3,-195)];g.spawnBoss(g.makeBoss(wave,-15));g.spawnEnemy(0,-95,'normal',wave+1);g.spawnTarget('squad',-90);g.spawnTarget('speed',-130);return{g,events};}
@@ -117,4 +118,53 @@ test('a final splash resolves its hits once before the nearby escort falls',()=>
   assert.deepEqual(events.filter(e=>e.type==='routed').map(e=>e.id),[escort.id]);
   assert.equal(events.filter(e=>e.type==='journeyStart').length,1);
   assert.equal(g.journey.fromWave,9);
+});
+
+test('crossing awards name the completed world and clear before the next fight',()=>{
+  const names=['Город пройден','Пустыня пройдена','Снежный перевал пройден','Джунгли пройдены','Тёмный лес пройден','Город пройден'];
+  for(const [i,name] of names.entries())assert.equal(clearedTitle(3*(i+1)),name);
+  assert.equal(medalPose(0).opacity,0);
+  assert.equal(medalPose(.55).opacity,1);
+  assert.equal(medalPose(2.4).opacity,1);
+  assert.ok(medalPose(2.98).opacity<.6);
+  assert.equal(medalPose(JOURNEY.duration).opacity,0);
+});
+
+test('one health marker follows the live boss above the head across camera moves and rebases',()=>{
+  const node=()=>({hidden:true,style:{},classList:{toggle(){}},querySelector:()=>node(),setAttribute(k,v){this[k]=v;}});
+  const bar=node(),award=node();
+  const hud=mountBattleHud({insertAdjacentHTML(){},querySelector:s=>s==='.boss-meter'?bar:award});
+  const b={id:3,hp:100,maxHp:100,z:-42,name:'test'};
+  const game={mode:'playing',boss:b};
+  assert.equal(bossVisibility(b),0);
+  b.hp=77;assert.equal(bossVisibility(b),1);
+  const position=new T.Vector3(),actor={id:3,rig:{group:{position}},variant:{height:6}};
+  for(const [width,height] of [[390,844],[1440,900]]){
+    const camera=new T.PerspectiveCamera(width<800?54:48,width/height,.1,500);
+    const scene={camera,width,height,characters:{currentBoss:actor}};
+    let lastY=0;
+    for(const z of [-42,-24,-10,2]){
+      b.z=z;
+      let first;
+      for(const offset of [0,70]){
+        position.set(0,0,z-offset);
+        camera.position.set(0,22,30-offset);camera.lookAt(0,0,-15-offset);camera.updateMatrixWorld();
+        hud(scene,game,1/60);
+        assert.equal(bar.hidden,false);
+        assert.equal(bar['aria-valuenow'],77);
+        const [,x,y]=bar.style.transform.match(/translate3d\((\d+)px,(\d+)px/).map(Number);
+        assert.equal(x,width/2);
+        const head=position.clone();head.y+=6;head.project(camera);
+        assert.ok(y<(1-head.y)*height/2);
+        if(first===undefined)first=y;else assert.equal(y,first);
+      }
+      assert.ok(first>lastY);lastY=first;
+    }
+    hud(scene,{...game,boss:null,journey:{fromWave:3,elapsed:1}},.016);
+    assert.ok(bar.hidden&&!award.hidden);
+    hud(scene,{...game,mode:'paused'},0);
+    assert.ok(bar.hidden&&award.hidden);
+    hud(scene,{...game,boss:{...b,id:4}},.016);
+    assert.ok(bar.hidden);
+  }
 });

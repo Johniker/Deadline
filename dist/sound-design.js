@@ -57,6 +57,23 @@ export function makeBattleCue(kind,variant=0,rate=24000){
      return b*env(t,.006,index===4 ? .125:.061)+(.39*tick(noise())+.28*swoop(t,400,182,.012))*env(t,.0008,.018);
    });
   }
+  // A soft low impact and a short two-note call. Both notes are rendered
+  // together so a run of recruits never needs more than one voice per pickup.
+  function rally(){
+    const body=filt(860),edge=filt(4100);
+    return sample(.395,t=>{
+      const air=edge(noise()),low=body(air);
+      const latch=(air-low)*.30*env(t,.0009,.014)+low*.84*env(t,.002,.034);
+      const step=swoop(t,249,92,.018)*.39*env(t,.002,.031);
+      const u=t-.074;
+      const lead=(tone(t,518)+.46*tone(t,1036))*.52*env(t,.004,.045);
+      // A small scoop into the upper note, with a warmer octave underneath.
+      const p=u-.0019*(1-Math.exp(-Math.max(0,u)/.009));
+      const call=.39*tone(p,616)+.38*tone(p,1232)+.18*tone(p,308)
+                +.105*tone(p,620)+.08*tone(p,1848)*Math.exp(-t/.16);
+      return Math.tanh(1.32*(latch+step+lead+call*env(u,.009,.094)));
+    });
+  }
   function equip(){
    const f=filt(6700),l=filt(600);
    return sample(.51,t=>{
@@ -71,7 +88,8 @@ export function makeBattleCue(kind,variant=0,rate=24000){
   }
   const machine=kind==='machine';
   let data;
-  if(kind==='join')data=chime(variant);
+  if(kind==='join')data=rally();
+  else if(kind==='bonus')data=chime(variant);
   else if(kind==='equip')data=equip();
   else if(kind==='hit'||kind==='heavy')data=knock(kind==='heavy');
   else if(kind==='break'){

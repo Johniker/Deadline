@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEADLANE · Из города в пустыню</title>
+<link rel="stylesheet" href="/style.css?v=0.52">
+<style>
+nav{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;padding:5px;border:1px solid #78acc05e;background:#0b1c31ea;border-radius:14px;align-items:center;gap:4px;white-space:nowrap;font:bold clamp(11px,3.35vw,15px) system-ui}
+nav button,nav a{border-radius:10px;padding:10px clamp(6px,2.4vw,16px);color:#eafaff;background:#234361}
+nav button:first-child{background:#ffcf56;color:#10243b}
+nav button:disabled{opacity:.55}
+@media(max-height:520px){nav{left:auto;right:5px;transform:none;flex-direction:column;align-items:stretch;text-align:center;font-size:12px}}
+</style></head>
+<body class="in-game">
+<canvas id="game"></canvas><div class="vignette"></div>
+<div id="hud"><div class="wave-badge" id="wave">ВОЛНА 3</div></div>
+<nav><button id="run" disabled>Загрузка…</button><button id="join" disabled>Звук +1</button><button id="again" disabled>Заново</button><a href="/">В игру</a></nav>
+<script type="module">
+import {Game} from '/core.js?v=0.51';
+import {GameScene} from '/scene.js?v=0.51';
+import {AudioEngine,combatAudioState} from '/audio.js?v=0.52';
+import {mountBattleHud} from '/battle-hud.js?v=0.52';
+import {seeded,createTacticalController} from './policies.js';
+const $=id=>document.getElementById(id);
+const scene=new GameScene($('game')),audio=new AudioEngine(),hud=mountBattleHud($('hud'));
+const volume=audio.musicVolume;
+await scene.ready;
+let game,move,decision,playing=false,done=false,acc=0;
+function step(){
+  if(game.time>=decision){game.targetX=move(game);decision=game.time+.3;}
+  game.step(1/60);
+}
+function prepare(){
+  move=createTacticalController();decision=0;acc=0;done=false;
+  game=new Game({random:seeded(1)});game.start();
+  while(game.mode==='playing'&&game.wave<=3&&!(game.wave===3&&game.boss&&game.boss.hp/game.boss.maxHp<.85))step();
+  scene.event({type:'start'});
+  game.onEvent=e=>{scene.event(e);audio.event(e);if(e.type==='blast')scene.blast(e);};
+}
+function sync(){
+  const state=combatAudioState(game,'classic');
+  if(!playing)state.mode='paused';
+  audio.sync(state);
+}
+function run(on){
+  playing=on;
+  audio.musicVolume=on?volume:0;
+  $('run').textContent=on?'Пауза':done?'Повторить':'Смотреть';
+  if(audio.ctx||on)sync();
+  if(on)audio.unlock();
+}
+prepare();run(false);
+$('run').onclick=()=>{if(done)prepare();run(!playing);};
+$('again').onclick=()=>{prepare();run(true);};
+$('join').onclick=()=>{
+  sync();audio.unlock();
+  const play=()=>audio.event({type:'pickup',kind:'squad',chain:1});
+  if(audio.ctx?.state==='suspended')audio.ctx.resume().then(play);else play();
+};
+for(const el of document.querySelectorAll('button'))el.disabled=false;
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)run(false);audio.setForeground(!document.hidden);});
+window.addEventListener('pagehide',()=>audio.dispose());
+let last=performance.now(),poll=0,paint=true;
+window.addEventListener('resize',()=>{paint=true;});
+function frame(now){
+  const dt=playing?Math.min(.05,(now-last)/1000):0;
+  last=now;acc+=dt;
+  if(!playing&&!paint){requestAnimationFrame(frame);return;}
+  paint=false;
+  while(acc>=1/60&&playing){
+    step();acc-=1/60;
+    if(game.mode!=='playing'||(game.wave>3&&!game.journey&&game.waveTime>=1.8)){
+      done=true;run(false);paint=true;
+    }
+  }
+  if(now>poll){
+    if(playing)sync();
+    poll=now+70;
+  }
+  const wave='ВОЛНА '+(game.journey?.fromWave??game.wave);
+  if($('wave').textContent!==wave)$('wave').textContent=wave;
+  scene.render(game,dt,audio.beat);
+  hud(scene,game,dt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>

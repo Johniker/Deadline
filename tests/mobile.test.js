@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,statSync} from 'node:fs';
 import {loadAsset,modelPaths} from '../dist/model-loader.js';
-import {initialCharacterNames,loadCharacterAssets,createRig} from '../dist/character-assets.js';
+import {initialCharacterNames,loadCharacterAssets,createRig,AnimatedBatch} from '../dist/character-assets.js';
 import {BOSSES,GUARDIANS,bossForWave} from '../dist/bosses.js';
 import {biomeForWave} from '../dist/biomes.js';
 import {Game} from '../dist/core.js';
@@ -101,6 +101,16 @@ test('the mobile rigs and animation textures are usable, including deferred boss
     }
   }
   assert.ok(total<40_000_000);
+  const army=new AnimatedBatch(crowds.survivor,new T.Group(),64);
+  const kit=army.parts.filter(p=>p.mesh.geometry.attributes.soldierRank);
+  assert.deepEqual(kit.map(p=>p.mesh.material.name).sort(),['Camo','Helmet_Olive','Olive_Drab']);
+  const pose=rank=>({x:0,z:0,time:0,clip:'Idle_Gun',rank});
+  army.update([pose(2),pose(1),pose(0)]);
+  assert.deepEqual([...army.ranks.array.slice(0,3)],[2,1,0]);
+  assert.ok(kit.every(p=>p.mesh.geometry.attributes.soldierRank===army.ranks));
+  army.update([pose(0),pose(0)]);
+  assert.equal(army.ranks.getX(0),0);
+  assert.equal(army.ranks.getX(1),0);
   for(const b of BOSSES)requestModel(b.model);
   for(let i=0;i<100&&BOSSES.some(b=>!assets[b.model]);i++)await new Promise(r=>setTimeout(r,50));
   for(const b of BOSSES){

@@ -300,3 +300,26 @@ test('near a loop point the lead does not seek a whole loop, and quick reversals
   assert.equal(music.diagnostics.tracks,1);
   assert.ok(base.media.paused&&city.media.paused);
 });
+
+test('a live crossing fades for most of the run and holds its mix while paused',async t=>{
+  const {music,city,enter,tick}=await playerFixture(t);
+  const desert=enter(4);
+  await new Promise(resolve=>setImmediate(resolve));
+  const run={mode:'playing',wave:4,journey:true,soundtrack:'original',runRemaining:7.5};
+  music.setState(run);
+  tick(.25);
+  assert.equal(city.power,1);
+  desert.media.readyState=4;
+  tick(.04);
+  const duration=music.fade.duration;
+  assert.ok(duration>6.8&&duration<7.5);
+  tick(duration/2);
+  assert.ok(Math.abs(desert.power-.5)<1e-6);
+  music.setState({...run,mode:'paused'});
+  tick(5);
+  assert.ok(Math.abs(city.power-.5)<1e-6);
+  music.setState(run);
+  tick(duration/2+.1);
+  assert.equal(city.power,0);
+  assert.equal(desert.power,1);
+});

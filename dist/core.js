@@ -42,10 +42,20 @@ const columnOf=x=>x<-.5?0:x>.5?2:1;
 export const BALANCE={startDamage:3,startInterval:.8,minInterval:.36,bulletSpeed:28,maxSquad:30,firstBossDelay:18.5,bossDelay:16};
 const impactColors={machine:'#ffba28',plasma:'#20e5ff',rocket:'#ff733c',rail:'#58ffac',tesla:'#cb8aff',nova:'#ffea57'};
 
+// Promote the closest row first, from its centre outwards. A second pass
+// gives each soldier another stripe. Losing ranks reverses the same order.
+const promotionOrder=Array.from({length:BALANCE.maxSquad},(_,n)=>
+  BALANCE.maxSquad-5-5*Math.floor(n/5)+[2,1,3,0,4][n%5]);
+const promotionPosition=promotionOrder.map((_,slot)=>promotionOrder.indexOf(slot));
+export function veteranRank(slot,promotions){
+  if(!promotions||slot<0||slot>=BALANCE.maxSquad)return 0;
+  return Math.floor(promotions/BALANCE.maxSquad)+Number(promotionPosition[slot]<promotions%BALANCE.maxSquad);
+}
+
 // Rewards are determined at collection, so losing a soldier immediately restores recruitment.
 export function rewardFor(game,kind){
   if(kind==='squad')return game.squad>=BALANCE.maxSquad
-    ?{type:'reserve',label:'РЕЗЕРВ',value:'+1'}:{type:'squad',label:'БОЕЦ',value:'+1'};
+    ?{type:'veteran',label:'ВЕТЕРАН',value:'+1'}:{type:'squad',label:'БОЕЦ',value:'+1'};
   if(kind==='speed'){
     if(game.fireInterval<=BALANCE.minInterval)return {type:'power',label:'УРОН',value:'+3%'};
     const interval=Math.max(BALANCE.minInterval,game.fireInterval/1.08);
@@ -74,7 +84,9 @@ export function waveConfig(wave){
 
 export class Game{
   constructor({random=Math.random,onEvent=()=>{},enemyStyle="classic"}={}){this.enemyStyle=enemyStyle;this.random=random;this.onEvent=onEvent;this.id=0;this.mode='menu';this.reset();}
-  reset(){Object.assign(this,{x:0,targetX:0,hp:100,squad:1,reserve:0,baseDamage:BALANCE.startDamage,powerBoosts:0,fireInterval:BALANCE.startInterval,time:0,travelTime:0,journey:null,marchDistance:0,marchSpeed:0,worldOffset:0,walkDistance:0,wave:1,waveTime:0,spawnTimer:3,rushTimer:8,fireTimer:.22,fireGroup:0,leftTimer:8,rightTimer:10,lastWeaponWave:0,arsenalBoosts:0,nextBossAt:BALANCE.firstBossDelay,lastBossAt:0,bosses:0,bossNumber:0,kills:0,score:0,shots:0,damageTaken:0,targetsBroken:0,targetsMissed:0,recruits:0,casualties:0,hurtGrace:0,speedBoosts:0,weaponLevel:0,equippedWeapon:0,hitFlash:0,enemies:[],bullets:[],targets:[],hazards:[],weaponDrops:[],bossQueue:[],boss:null});}
+  reset(){Object.assign(this,{x:0,targetX:0,hp:100,squad:1,promotions:0,baseDamage:BALANCE.startDamage,powerBoosts:0,fireInterval:BALANCE.startInterval,time:0,travelTime:0,journey:null,marchDistance:0,marchSpeed:0,worldOffset:0,walkDistance:0,wave:1,waveTime:0,spawnTimer:3,rushTimer:8,fireTimer:.22,fireGroup:0,leftTimer:8,rightTimer:10,lastWeaponWave:0,arsenalBoosts:0,nextBossAt:BALANCE.firstBossDelay,lastBossAt:0,bosses:0,bossNumber:0,kills:0,score:0,shots:0,damageTaken:0,targetsBroken:0,targetsMissed:0,recruits:0,casualties:0,hurtGrace:0,speedBoosts:0,weaponLevel:0,equippedWeapon:0,hitFlash:0,enemies:[],bullets:[],targets:[],hazards:[],weaponDrops:[],bossQueue:[],boss:null});}
+  get veterans(){return Math.min(this.promotions,BALANCE.maxSquad);}
+  get firepower(){return this.squad+this.promotions;}
   emit(type,data={}){this.onEvent({type,...data});}
   start(){
     this.reset();this.mode='playing';
@@ -253,9 +265,9 @@ export class Game{
   hurt(n,losses=0){
     if(this.mode!=='playing')return;
     this.hp=Math.max(0,this.hp-n);this.damageTaken+=n;this.hitFlash=1;
-    const replaced=Math.min(this.reserve,losses),lost=Math.min(this.squad,losses-replaced);
-    this.reserve-=replaced;this.squad-=lost;this.casualties+=lost+replaced;
-    this.emit('hurt',{amount:n,lost,replaced,reserve:this.reserve});
+    const demoted=Math.min(this.promotions,losses),lost=Math.min(this.squad,losses-demoted);
+    this.promotions-=demoted;this.squad-=lost;this.casualties+=lost;
+    this.emit('hurt',{amount:n,lost,demoted,veterans:this.veterans});
     if(this.hp<=0||this.squad<=0)this.finish();
   }
   finish(){if(this.mode!=='playing')return;this.mode='lost';this.bullets=[];this.emit('finish');}
@@ -263,14 +275,17 @@ export class Game{
     if(t.dead)return;
     const reward=t.reward?t:rewardFor(this,t.kind);
     t.dead=true;this.targetsBroken++;this.score+=t.kind==='weapon'?250:35;
-    let text,gained=false;
+    let text,gained=false,promotion=null;
     if(t.kind==='squad'){
       this.recruits++;
       this.recruitChain=this.time-this.lastRecruit<2.6?Math.min(5,this.recruitChain+1):1;
       this.lastRecruit=this.time;
-      if(reward.type==='reserve'){
-        this.reserve++;
-        text=`+1 в резерв · в залпе ${this.squad+this.reserve}`;
+      if(reward.type==='veteran'){
+        const slot=promotionOrder[this.promotions%BALANCE.maxSquad];
+        this.promotions++;
+        const rank=veteranRank(slot,this.promotions);
+        promotion={slot,rank};
+        text=rank===1?`Ветеран · ${this.veterans}/${BALANCE.maxSquad}`:`Ветеран · ранг ${rank}`;
       }else{
         this.squad++;gained=true;text='+1 боец';
       }
@@ -301,7 +316,7 @@ export class Game{
         text=weaponName(this.weaponLevel)+' · оружие получено';
       }
     }
-    this.emit('pickup',{text,x:t.x,z:t.z,kind:t.kind,squad:this.squad,gained,chain:t.kind==='squad'?this.recruitChain:0,unlocked:t.kind==='weapon'&&!reward.bonus});
+    this.emit('pickup',{text,x:t.x,z:t.z,kind:t.kind,squad:this.squad,gained,promotion,chain:t.kind==='squad'?this.recruitChain:0,unlocked:t.kind==='weapon'&&!reward.bonus});
   }
   get damage(){return this.baseDamage*(1+this.powerBoosts*.03);}
   // Secondary hits affect living enemies only. They cannot trigger another chain or blast.
@@ -440,14 +455,15 @@ export class Game{
       const profile=weaponProfile(this.equippedLevel());
       // Carry fractional frames so a lower frame rate doesn't slow down the squad.
       this.fireTimer+=pulseInterval(this.fireInterval,profile);
-      // Pool reserve fire into the active volley, keeping the visible formation bounded.
+      // Each stripe contributes one soldier's fire to the shared volley.
+      // Splitting it evenly preserves the damage of each lane and section.
       const spots=formation(this.squad);
       // Heavy weapons fire by section. Every soldier shoots once per cycle,
       // with the same damage and splash budget as a simultaneous volley.
       const groups=profile.groups||1,group=this.fireGroup++%groups;
       const start=Math.floor(group*spots.length/groups);
       const end=Math.max(start+1,Math.floor((group+1)*spots.length/groups));
-      const damage=this.damage*profile.power*(this.squad+this.reserve)/Math.max(spots.length,groups)/(profile.pulses||1);
+      const damage=this.damage*profile.power*this.firepower/Math.max(spots.length,groups)/(profile.pulses||1);
       for(let i=start;i<end;i++){
         const p=spots[i];
         this.bullets.push({id:++this.id,x:this.x+p.x,z:6+p.z,travel:0,damage,remaining:1+profile.pierce,hitIds:profile.pierce||profile.chain||profile.splash?new Set():null,...profile});
@@ -456,7 +472,7 @@ export class Game{
       this.emit('shoot',{kind:profile.kind,start,end});
     }
     if(this.boss){const b=this.boss;b.phase+=dt;b.z+=dt*waveConfig(this.wave).bossSpeed;b.x=Math.sin(b.phase*.55)*.2;b.hit=Math.max(0,(b.hit||0)-dt);b.attack-=dt;
-      if(b.z>5.5){this.hurt(100,this.squad+this.reserve);return;}
+      if(b.z>5.5){this.hurt(100,this.firepower);return;}
       if(b.attack<=0){b.attack=this.wave===1?4.6:Math.max(2.2,3.8-this.wave*.2);const delay=this.wave===1?1.6:Math.max(1.05,1.55-this.wave*.07);this.hazards.push({id:++this.id,x:this.x,sourceX:b.x,sourceY:bossForWave(this.wave).height*.58,sourceZ:b.z,bossId:b.id,age:0,fired:false,delay});this.emit('warning',{voice:b.voice,delay});}
     }
     this.holdHorde(dt);

@@ -19,18 +19,20 @@ test('crowd moans are three distinct recorded CC0 voices with provenance and bou
 test('soundtrack metadata covers the CC0 menu and rhythm source and all three soundtracks',()=>{
   const sources=JSON.parse(asset('music/sources.json'));
   assert.equal(sources.length,18);
-  assert.equal(sources.filter(s=>s.license==='CC0 1.0').length,3);
+  assert.equal(sources.filter(s=>s.license==='CC0 1.0').length,7);
   const hashes=new Set();
   for(const source of sources){
     const b=asset('music/'+source.file);
     assert.ok(source.author);
     if(source.license==='CC0 1.0')assert.ok(source.source.startsWith('https://opengameart.org/'));
-    else if(source.file.startsWith('rush-')){
-      assert.equal(source.source,'tools/road_music.py');
-      assert.equal(source.sample.license,'CC0 1.0');
-      assert.equal(source.sample.source,sources.find(s=>s.file==='the-rush-classic.mp3').source);
-    }
     else {assert.equal(source.author,'DeadLane');assert.equal(source.source,source.file.startsWith('dusk-')?'tools/dusk.py':'tools/remix.py');}
+    if(source.file.startsWith('rush-')){
+      assert.equal(source.license,'CC0 1.0');
+      assert.ok(source.original.endsWith('.mp3')||source.original.endsWith('.ogg'));
+      assert.ok(source.sourceBpm>0&&source.bpm===110);
+      assert.ok(source.bars===48&&b.length<1800000);
+      assert.ok(b.includes(Buffer.from(source.title))&&b.includes(Buffer.from(source.author)));
+    }
     assert.ok(b.length>1000000);
     assert.equal(b.toString('ascii',0,3),'ID3');
     const digest=createHash('sha256').update(b).digest('hex');

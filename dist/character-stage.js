@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.js';
-import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.45';
+import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.51';
 import {bossForWave} from './bosses.js?v=0.39';
 import {upgradeModel} from './upgrade-art.js?v=0.37';
-import {DROP_TIME} from './core.js?v=0.49';
+import {DROP_TIME} from './core.js?v=0.51';
 import {RecruitArrivals} from './action-art.js?v=0.45';
 import {TRACK} from './track.js?v=0.29';
 import {BEAT_SECONDS} from './rhythm.js?v=0.47';
@@ -116,7 +116,7 @@ export class CharacterStage{
     if(e.type==='warning')this.attackTime=this.attackDuration=e.delay||1.3;
     if(e.type==='kill'&&e.kind==='boss'&&this.currentBoss){const r=this.currentBoss.rig;r.play('Death',true);this.dyingBoss={rig:r,variant:this.currentBoss.variant,x:e.x,z:e.z,age:0};this.currentBoss=null;}
   }
-  render({game,soldiers,enemies,recruitTargets=[],menu,t,dt,movement,recoil,lean=0,beat=null}){
+  render({game,soldiers,enemies,recruitTargets=[],recruitRank=0,menu,t,dt,movement,recoil,lean=0,beat=null}){
     if(!this.library)return;
     const travel=routePose(game),gallery=this.galleryIndex!==null,buckets=Object.fromEntries(Object.keys(this.batches).map(name=>[name,[]]));
     if(!gallery){
@@ -142,7 +142,7 @@ export class CharacterStage{
           time:p.joining?p.joinTime:clock+i*(game.journey ? .056 : .13),
           pitch:kick*.09-(game.journey?travel.run*.09:0)};
       });
-      for(const target of recruitTargets){const phase=Number(target.id)||String(target.id).charCodeAt(1)||0;buckets.survivor.push({x:target.x,y:.46,z:target.z,rotation:.16+Math.sin(t*.5+phase)*.06,scale:.86,clip:'Idle_Gun',time:t+phase*.17,hit:(target.hit||0)*3});}
+      for(const target of recruitTargets){const phase=Number(target.id)||String(target.id).charCodeAt(1)||0;buckets.survivor.push({rank:recruitRank,x:target.x,y:.46,z:target.z,rotation:.16+Math.sin(t*.5+phase)*.06,scale:.86,clip:'Idle_Gun',time:t+phase*.17,hit:(target.hit||0)*3});}
       for(const e of enemies){const heavy=e.kind==='brute';buckets[this.kind(e)].push({...e,scale:heavy?1.13:e.kind==='runner'?.88:.94,clip:(e.motionSpeed??e.speed??1)>.02?(e.kind==='runner'?'Run':'Walk'):'Idle',time:(e.motionSpeed??e.speed??1)>.02?(e.walkTime??e.phase*.18+t*1.1):t*.55+e.phase*.18,pitch:-e.hit*(heavy ? .68 : 1.04),roll:e.hit*(e.id%2 ? .48 : -.48),hit:e.hit*6});}
       this.corpses=this.corpses.filter(e=>e.age<1.6).slice(-36);for(const e of this.corpses){e.age+=dt;if(game.journey&&travel.combatAlpha<.005)continue;buckets[e.model].push({...e,z:e.z,scale:e.kind==='brute'?1.13:.94,clip:'Idle',time:e.age,pitch:-Math.min(1,e.age/.55)*Math.PI/2,roll:Math.sin(e.id)*.2*Math.min(1,e.age*3),alpha:Math.min(1,(1.6-e.age)*3)*travel.combatAlpha});}
     }

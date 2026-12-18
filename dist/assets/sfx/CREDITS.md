@@ -23,3 +23,7 @@ Three original human zombie vocal recordings from zombiemoans_-_wav.zip, tracks 
 ## Continuous crowd bed (v0.16)
 
 Additional voices: **Darsycho — Zombie moans**, CC0 1.0: https://opengameart.org/content/zombie-moans. Original Ogg file retained. Voiced excerpts from this recording and the three EmoPreben recordings are layered, without changing pitch, into a continuous stereo loop. Independent original-pitch groans and generated foot shuffles add foreground detail.
+
+## Squad salute
+
+- [Men Shouting Hey.wav by Jace](https://freesound.org/people/Jace/sounds/57204/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The [HQ MP3](https://cdn.freesound.org/previews/57/57204_60285-hq.mp3) is bundled as `squad-hey.mp3` and played at 94% speed after the final boss of each region.

@@ -1,10 +1,21 @@
 # DeadLane soundtrack
 
 - The menu uses [Technovillain](https://opengameart.org/content/technovillain-0) by Joth under CC0 1.0, with its original MP3 and ID3 metadata.
-- The default city track is the original [The Rush](https://opengameart.org/content/the-rush) by tebruno99, CC0 1.0. The unmodified recording runs at 110 BPM. Dust Run, Cold Front, Under Canopy and Black Pines use individual bass notes resampled from its introduction in four new 48-bar arrangements. The game crossfades the full tracks over two bars. Run `python tools/road_music.py` from the repository root to rebuild all four from the bundled city MP3 with the dependencies below.
+- The default city track is the original [The Rush](https://opengameart.org/content/the-rush) by tebruno99, CC0 1.0. The unmodified recording runs at 110 BPM. Each of the next four locations uses one CC0 1.0 recording, crossfaded over two bars.
 - In the selectable Original score, all five regions share a new arrangement of [The Rush](https://opengameart.org/content/the-rush) by tebruno99, also CC0 1.0. The rhythm track combines parts of that recording with drums, pads and bowed parts created for DeadLane.
 
 Afterglow, Sunstrike, White Current, Green Pulse and Hollow Crown are instrumental layers written for this game. Each follows the same 48 bars in A minor at 110 BPM. They are synthesized offline using [score.py](../../../tools/score.py) and [remix.py](../../../tools/remix.py). [sources.json](sources.json) lists the credits for each file.
+
+## Default score after the city
+
+| Region | Source | Artist | Original file |
+| --- | --- | --- | --- |
+| desert | [A Flawless Getaway](https://opengameart.org/content/a-flawless-getaway) | vitalezzz | `a_flawless_getaway_loop.mp3` |
+| snow | [Singularity (Action)](https://opengameart.org/content/singularity-0) | vitalezzz | `singularity_action_0.mp3` |
+| jungle | [Chase!](https://opengameart.org/content/chase) | Wolfgang_ | `Chase.ogg` |
+| forest | [Neural Malfunction](https://opengameart.org/content/neural-malfunction) | vitalezzz | `neural_malfunction_0.mp3` |
+
+The 48-bar game loops run at 110 BPM. The build adjusts tempo and loudness offline, then encodes stereo MP3s at 128 kbps. Only the current track is fetched until a region change. To rebuild, save the four downloads under the file names above and run `python tools/import_music.py path/to/downloads` with NumPy and imageio-ffmpeg including the rubberband filter. The previous generator `tools/road_music.py` now writes separate legacy files.
 
 ## Dusk
 

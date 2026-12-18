@@ -1,4 +1,4 @@
-"""Render the four post-city tracks in the default score, offline.
+"""Render the archived v0.49 tracks as legacy-*.mp3 without replacing the current score.
 
 Run python tools/road_music.py from the project root. Requires the same
 NumPy, SciPy and imageio-ffmpeg installation as remix.py. Positions in
@@ -179,7 +179,7 @@ def render(world, bank):
         mix += layer_audio*(rms/layer_audio.std())
     mix = .88*np.tanh(filt(mix,31,'highpass')*1.25)
     mix *= .146/mix.std()
-    export('rush-'+world,mix,title,'DeadLane / tebruno99','128k')
+    export('legacy-'+world,mix,title,'DeadLane / tebruno99','128k')
 
 
 if __name__=='__main__':

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DEADLANE · Ветераны</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a1a2a;color:#fff;font:700 15px system-ui}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+main{position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(96vw,590px);padding:12px;background:#0a2035ee;border:1px solid #6095ba88;border-radius:16px;box-shadow:0 6px 24px #00122545}
+header,nav{display:flex;align-items:center;justify-content:space-between;gap:6px}
+nav{margin-top:10px}button{flex:auto;min-height:40px;padding:8px 10px;border:none;border-radius:9px;background:#264764;color:inherit;font:inherit;cursor:pointer}
+button:hover{filter:brightness(1.2)}button:active{transform:translateY(2px)}button:disabled{opacity:.5}
+#add{background:#ffca4c;color:#152338}strong{color:#ffdc76;letter-spacing:1px}
+output{font-variant-numeric:tabular-nums}a{color:#9edbff;text-decoration:none}
+@media(max-width:550px){body{font-size:12px}main{padding:10px}button{padding:6px 5px}strong{letter-spacing:0}}
+</style></head>
+<body><canvas aria-label="Строй бойцов"></canvas>
+<main><header><strong>ВЕТЕРАНЫ</strong><output>Загрузка…</output><a href="/">В игру</a></header>
+<nav><button id="add" disabled>+1 боец</button><button id="hit" disabled>Удар</button><button id="view" disabled>В бою</button><button id="reset" disabled>Заново</button></nav>
+</main>
+<script type="module">
+import * as T from '/vendor/three.module.js';
+import {Game,BALANCE} from '/core.js?v=0.51';
+import {GameScene} from '/scene.js?v=0.51';
+const el=id=>document.getElementById(id);
+const scene=new GameScene(document.querySelector('canvas'));
+await scene.ready;
+const game=new Game({onEvent:e=>scene.event(e)});
+let close=true;
+function frameView(){
+  const distance=Math.max(4.4,2.1*innerHeight/innerWidth);
+  scene.inspectionCamera=close?{position:new T.Vector3(.9,1.9+distance*.54,8.55+distance),target:new T.Vector3(0,1.34,8.55)}:null;
+  el('view').textContent=close?'В бою':'Ближе';
+}
+function status(){
+  document.querySelector('output').textContent='Отряд '+game.squad+' · Ветераны '+game.veterans+' · Нашивки '+game.promotions;
+  el('hit').disabled=game.squad<=1;
+  el('add').textContent=game.squad===BALANCE.maxSquad?'+1 ранг':'+1 боец';
+}
+function reset(){
+  game.start();
+  game.squad=BALANCE.maxSquad;
+  game.promotions=5;
+  status();
+}
+el('add').onclick=()=>{game.grant({kind:'squad',x:-4.2,z:-3});status();};
+el('hit').onclick=()=>{game.hurt(0,1);status();};
+el('view').onclick=()=>{close=!close;frameView();};
+el('reset').onclick=reset;
+for(const button of document.querySelectorAll('button'))button.disabled=false;
+addEventListener('resize',frameView);frameView();reset();
+let last=performance.now();
+function render(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  game.time+=dt;
+  scene.render(game,dt);
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+</script></body></html>

@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js';
 import {instances,transform as set,unlit} from './render-utils.js?v=0.29';
-import {BALANCE} from './core.js?v=0.49';
+import {BALANCE} from './core.js?v=0.51';
 
 // One textured quad replaces the sphere and box previously drawn for every
 // rapid-fire projectile. The bright centre stays legible at phone resolutions.
@@ -52,10 +52,34 @@ export function rocketProjectile(){
 const LIMIT=8,BLAST_LIMIT=12;
 const gold=0xffb523,blue=0x38caff,fire=0xff5616;
 
+// Two outlined gold chevrons, instanced only for the short promotion cue.
+function rankBadge(){
+  const positions=[],colors=[];
+  for(const [w,h,color] of [[.45,.235,0x112036],[.38,.115,0xffdc54]]){
+    const c=new T.Color(color);
+    for(const y of [.23,-.025])for(const side of [-1,1]){
+      const x=w*side;
+      const top=y+h/2,end=top-w*.54;
+      for(const [u,v] of [[0,top],[x,end],[0,top-h],[0,top-h],[x,end],[x,end-h]]){
+        positions.push(u,v,0);colors.push(c.r,c.g,c.b);
+      }
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  return geo;
+}
+
 export class BattleLights{
   constructor(scene,texture,reducedMotion){
     this.reducedMotion=reducedMotion;
     this.bursts=[];this.blasts=[];
+    this.promoting=new Map();
+    const badgeMaterial=unlit(0xffffff,{vertexColors:true,side:T.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false,transparent:true});
+    badgeMaterial.forceSinglePass=true;
+    this.badges=instances(rankBadge(),badgeMaterial,BALANCE.maxSquad,scene,1,false);
+    this.badges.renderOrder=5;
     this.color=new T.Color();
     this.equipAge=Infinity;
     const opts={transparent:true,depthWrite:false,toneMapped:false,blending:T.AdditiveBlending};
@@ -73,8 +97,9 @@ export class BattleLights{
     return true;
   }
   event(e){
-    if(e.type==='start'){this.bursts.length=this.blasts.length=0;this.equipAge=Infinity;}
-    if(e.type==='targetBroken'&&e.kind==='squad')this.burst(e.x,e.z,blue,1.96,.29);
+    if(e.type==='start'){this.bursts.length=this.blasts.length=0;this.promoting.clear();this.equipAge=Infinity;}
+    if(e.type==='targetBroken'&&e.kind==='squad')this.burst(e.x,e.z,e.reward?.type==='veteran'?gold:blue,1.96,.29);
+    if(e.type==='pickup'&&e.promotion)this.promoting.set(e.promotion.slot,{age:0,rank:e.promotion.rank});
     if(e.type==='weaponDrop')this.burst(e.x,e.z,fire,2.52,.38);
     if(e.type==='pickup'&&e.kind==='weapon')this.equipAge=0;
     if(e.type==='kill'&&e.kind==='boss')this.burst(e.x,e.z,fire,4.35,.58);
@@ -119,6 +144,18 @@ export class BattleLights{
       const {x,y,z}=g.position;
       this.glow(x,y,z-.24,3.8,2.5,gold,.82*scale,tilt);
     }
+    this.badges.count=0;
+    for(const [slot,cue] of this.promoting){
+      const p=soldiers[slot],u=cue.age/.78;
+      if(u>=1||!p||p.rank!==cue.rank){this.promoting.delete(slot);continue;}
+      const size=this.reducedMotion?.82:Math.min(1,.58+4*u,5*(1-u));
+      const lift=this.reducedMotion?0:.65*(1-(1-u)**2);
+      set(this.badges,this.badges.count++,p.x,1.99+lift,p.z,size,size,size,tilt);
+      this.glow(p.x,1.36,p.z+.15,1.64,2.38,gold,scale*1.35*(1-u)**2,tilt);
+      cue.age+=dt;
+    }
+    this.badges.visible=this.badges.count>0;
+    if(this.badges.visible)this.badges.instanceMatrix.needsUpdate=true;
     if(this.equipAge<.42||soldiers.some(p=>p.joining)){
       for(const p of soldiers){
         const u=p.joining?p.joinProgress:this.equipAge/.42;

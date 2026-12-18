@@ -1,15 +1,15 @@
 import * as T from './vendor/three.module.js';
 import {routePose} from './journey.js?v=0.44';
-import {formation,WEAPONS,rewardFor,BALANCE} from './core.js?v=0.49';
+import {formation,WEAPONS,rewardFor,veteranRank,BALANCE} from './core.js?v=0.51';
 import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.29';
-import {CharacterStage} from './character-stage.js?v=0.49';
+import {CharacterStage} from './character-stage.js?v=0.51';
 import {installLighting,buildEnvironment} from './environment.js?v=0.47';
 import {PostFX} from './postfx.js?v=0.29';
 import {renderProfile,GRAPHICS_QUALITIES} from './render-quality.js?v=0.29';
 import {Weather} from './weather.js?v=0.40';
 import {biomeForWave} from './biomes.js?v=0.39';
 import {BossRocks,supplyPose} from './action-art.js?v=0.45';
-import {BattleLights,tracerMaterial,rocketProjectile} from './combat-effects.js?v=0.49';
+import {BattleLights,tracerMaterial,rocketProjectile} from './combat-effects.js?v=0.51';
 import {TRACK} from './track.js?v=0.29';
 
 const MAX_SPARKS=24;
@@ -93,7 +93,7 @@ export class GameScene{
     for(const root of roots)root.traverse(mesh=>{if(!mesh.material)return;for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])for(const key of ['map','normalMap','roughnessMap','metalnessMap','aoMap','emissiveMap']){const texture=material[key];if(!texture||seen.has(texture))continue;seen.add(texture);if(texture.anisotropy!==level){texture.anisotropy=level;texture.needsUpdate=true;}}});
   }
   createTarget(target,reward){
-    const g=new T.Group(),color=target.kind==='squad'?0x71e5db:target.kind==='speed'?0xd5fa58:0xffc58a;
+    const g=new T.Group(),color=reward.type==='veteran'?0xffbe28:target.kind==='squad'?0x71e5db:target.kind==='speed'?0xd5fa58:0xffc58a;
     g.userData.reward=reward.type;
     const metal=mat(0x405764,{metalness:.7,roughness:.36}),dark=mat(0x172b3b,{metalness:.5,roughness:.42}),edge=mat(0xa2b8c2,{metalness:.72,roughness:.27});
     const glow=mat(color,{emissive:color,emissiveIntensity:.7,roughness:.25,metalness:.2});
@@ -119,12 +119,25 @@ export class GameScene{
   }
   updateTargetLabel(model,target,reward){
     const key=Math.ceil(target.hp)+':'+target.maxHp+':'+reward.label+':'+reward.value;if(key===model.userData.lastKey)return;model.userData.lastKey=key;
-    const sp=model.userData.label,ctx=sp.userData.canvas.getContext('2d'),color=reward.type==='power'?'#f4715f':target.kind==='squad'?'#36c4ac':target.kind==='speed'?'#738de0':'#edaa46';
+    const veteran=reward.type==='veteran';
+    if(target.kind==='squad'&&model.userData.reward!==reward.type){
+      const glow=model.userData.glow;
+      glow.color.setHex(veteran?0xffbe28:0x71e5db);glow.emissive.copy(glow.color);
+      model.userData.reward=reward.type;
+    }
+    const sp=model.userData.label,ctx=sp.userData.canvas.getContext('2d'),color=veteran?'#ffcd42':reward.type==='power'?'#f4715f':target.kind==='squad'?'#36c4ac':target.kind==='speed'?'#738de0':'#edaa46';
     ctx.clearRect(0,0,512,256);ctx.fillStyle='#142e4b';ctx.beginPath();ctx.roundRect(8,16,496,236,36);ctx.fill();
-    const fill=ctx.createLinearGradient(0,8,0,235);fill.addColorStop(0,color);fill.addColorStop(1,reward.type==='power'?'#aa3e48':target.kind==='squad'?'#198778':target.kind==='speed'?'#475fa7':'#b96c2b');ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(9,7,494,230,34);ctx.fill();ctx.strokeStyle='#163453';ctx.lineWidth=9;ctx.stroke();
+    const fill=ctx.createLinearGradient(0,8,0,235);fill.addColorStop(0,color);fill.addColorStop(1,veteran?'#b4540e':reward.type==='power'?'#aa3e48':target.kind==='squad'?'#198778':target.kind==='speed'?'#475fa7':'#b96c2b');ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(9,7,494,230,34);ctx.fill();ctx.strokeStyle='#163453';ctx.lineWidth=9;ctx.stroke();
     ctx.strokeStyle='#ffffff55';ctx.lineWidth=5;ctx.beginPath();ctx.roundRect(22,20,468,204,25);ctx.stroke();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 33px Trebuchet MS,Arial';
     const weapon=target.kind==='weapon';ctx.fillStyle='#f4faff';ctx.shadowColor='#16345388';ctx.shadowOffsetY=3;ctx.fillText(reward.label,256,44,436);
     ctx.font='900 111px Trebuchet MS,Arial';ctx.lineWidth=8;ctx.strokeStyle='#163453';const value=target.distant&&weapon?'?':weapon?String(Math.max(0,Math.ceil(target.hp))):reward.value;ctx.strokeText(value,256,117);ctx.fillStyle='#fff9e6';ctx.fillText(value,256,117);ctx.shadowOffsetY=0;
+    if(veteran){
+      ctx.fillStyle='#fff4c0';
+      for(const x of [95,417])for(const y of [83,121]){
+        ctx.beginPath();ctx.moveTo(x-40,y+21);ctx.lineTo(x,y);ctx.lineTo(x+40,y+21);
+        ctx.lineTo(x+40,y+45);ctx.lineTo(x,y+24);ctx.lineTo(x-40,y+45);ctx.fill();
+      }
+    }
     ctx.fillStyle='#163453';ctx.beginPath();ctx.roundRect(35,193,442,22,10);ctx.fill();const progress=weapon?Math.max(0,target.hp/target.maxHp):Math.min(1,1-target.hp/target.maxHp);if(progress>0){ctx.fillStyle='#ffe07f';ctx.beginPath();ctx.roundRect(40,198,432*progress,12,6);ctx.fill();}sp.userData.texture.needsUpdate=true;
   }
   renderFarTargets(targets,rewards){
@@ -182,7 +195,7 @@ export class GameScene{
     if(e.type==='pickup'){
       const weapon=e.kind==='weapon';
       this.particlesAt(weapon?this.previousPlayerX:e.x,weapon?7-(this.routeOffset||0):e.z,
-        e.kind==='squad'?'#5adfff':weapon?'#ffc348':'#d5fa58',weapon?44:23);
+        e.promotion?'#ffcd30':e.kind==='squad'?'#5adfff':weapon?'#ffc348':'#d5fa58',weapon?44:23);
     }
     if(e.type==='journeyCross'){this.particlesAt(-4.7,e.z,'#ffcf70',24);this.particlesAt(4.7,e.z,'#91e4f2',24);}
     if(e.type==='shoot'){
@@ -344,15 +357,19 @@ export class GameScene{
     }
     this.movement=Math.min(1,Math.max(Math.abs(game.x-this.previousPlayerX)*5,this.movement-dt*3));this.previousPlayerX=game.x;
     const soldiers=this.characters.soldierPoses(formation(menu?1:Math.min(BALANCE.maxSquad,game.squad)).map(p=>({x:(menu?0:T.MathUtils.lerp(game.x,0,travel.center))+p.x,z:7+p.z-travel.offset,phase:t*13,moving:active&&this.movement>.03})),active?dt:0);
-    for(let i=0;i<soldiers.length;i++)soldiers[i].firing=i>=this.firstGunner&&i<this.afterGunner;
+    for(let i=0;i<soldiers.length;i++){
+      soldiers[i].firing=i>=this.firstGunner&&i<this.afterGunner;
+      soldiers[i].rank=menu?0:veteranRank(i,game.promotions);
+    }
     const enemies=menu?this.preview.map(e=>({...e,x:this.characters.style==='classic'?e.x:e.x*1.72,z:e.z+Math.sin(t*.45+e.phase)*.4,phase:e.phase+t*4})):game.enemies.map(e=>({...e,z:e.z-travel.combatOffset,...(journey?{motionSpeed:0}:{})}));
     const targetList=gallery||!this.characters.library?[]:menu?[{id:'p1',kind:'squad',x:-4.2,z:-3,hp:22,maxHp:22},{id:'p2',kind:'squad',x:-4.2,z:-14,hp:22,maxHp:22},{id:'p3',kind:'speed',x:4.2,z:-3,hp:34,maxHp:34},{id:'p4',kind:'weapon',x:4.2,z:-20,hp:300,maxHp:300}]:game.targets.map(o=>supplyPose(o,travel.combatOffset));
-    this.characters.render({game,soldiers,enemies:enemies.slice(0,TRACK.maxEnemies),recruitTargets:targetList.filter(o=>o.kind==='squad'),menu,t:menu?t:game.time+(journey?.elapsed||0),dt:active||menu?dt:0,movement:journey?travel.run:this.movement,recoil:this.reducedMotion?recoil*.35:recoil,lean:this.lean,beat});
+    const rewards={squad:rewardFor(game,'squad'),speed:rewardFor(game,'speed'),weapon:rewardFor(game,'weapon')};
+    const recruitRank=!menu&&rewards.squad.type==='veteran'?1+Math.floor((game.promotions||0)/BALANCE.maxSquad):0;
+    this.characters.render({game,soldiers,recruitRank,enemies:enemies.slice(0,TRACK.maxEnemies),recruitTargets:targetList.filter(o=>o.kind==='squad'),menu,t:menu?t:game.time+(journey?.elapsed||0),dt:active||menu?dt:0,movement:journey?travel.run:this.movement,recoil:this.reducedMotion?recoil*.35:recoil,lean:this.lean,beat});
     const contacts=gallery?[{x:0,z:0,kind:"boss"}]:[...soldiers,...enemies.filter(e=>e.z>-65-travel.offset&&e.alpha!==0)];this.contactShadows.count=Math.min(512,contacts.length);for(let i=0;i<this.contactShadows.count;i++){const p=contacts[i],r=p.kind==='boss'?5:p.kind==='brute'?1.5:.94;set(this.contactShadows,i,p.x,.03,p.z,r,r,1,-Math.PI/2);}this.contactShadows.instanceMatrix.needsUpdate=true;
     this.renderFlares(soldiers,game,active?dt:0,recoil,beatPulse);
     this.battleLights.render(soldiers,this.characters.drops,active?dt:0,this.camera.rotation.x);
     this.renderProjectiles(menu||journey?[]:game.bullets,active?dt:0,game.squad);
-    const rewards={squad:rewardFor(game,'squad'),speed:rewardFor(game,'speed'),weapon:rewardFor(game,'weapon')};
     const nearTargets=targetList.filter(o=>o.z>=-55-travel.offset);
     this.renderFarTargets(targetList.filter(o=>o.z<-55-travel.offset),rewards);
     const ids=new Set(nearTargets.map(o=>o.id));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Game,LANES,BALANCE,waveConfig,pulseInterval,weaponProfile,weaponName,WEAPONS,LAST_WEAPON,rewardFor} from '../dist/core.js';
+import {Game,LANES,BALANCE,waveConfig,pulseInterval,weaponProfile,weaponName,WEAPONS,LAST_WEAPON,rewardFor,veteranRank} from '../dist/core.js';
 import {TRACK} from '../dist/track.js';
 import {scenario,seeded,activePolicy,createTacticalController} from './policies.js';
 import {campResult,collectorRun} from './benchmarks.js';
@@ -264,6 +264,46 @@ test('all seven weapons unlock in order, and arsenal upgrades keep the chosen sl
   assert.equal(events.filter(e=>e.type==='pickup').length,7);
 });
 
+test('each pickup promotes one unique soldier per pass and losses consume the latest ranks first',()=>{
+  const {game,events}=fresh();
+  game.squad=29;
+  const collect=()=>game.damageEntity(game.spawnTarget('squad',1),shot(-4.2,1,1e9));
+  collect();
+  assert.equal(game.squad,30);
+  assert.equal(events.at(-1).gained,true);
+  assert.equal(game.promotions,0);
+  const ranks=()=>formationSlots.map(i=>veteranRank(i,game.promotions));
+  const formationSlots=Array.from({length:30},(_,i)=>i);
+  for(let n=1;n<=31;n++){
+    const before=ranks();
+    collect();
+    const after=ranks(),event=events.at(-1),slot=event.promotion.slot;
+    assert.equal(event.gained,false);
+    assert.deepEqual(formationSlots.filter(i=>before[i]!==after[i]),[slot]);
+    assert.equal(after[slot],before[slot]+1);
+    assert.equal(after[slot],event.promotion.rank);
+    assert.equal(after.reduce((sum,r)=>sum+r,0),n);
+    assert.equal(game.firepower,30+n);
+    assert.equal(game.squad,30);
+    assert.equal(game.veterans,Math.min(n,30));
+  }
+  game.hurt(10,1);
+  assert.equal(game.hp,90);
+  assert.ok(ranks().every(r=>r===1));
+  assert.equal(game.casualties,0);
+  game.hurt(10,32);
+  assert.equal(events.at(-1).demoted,30);
+  assert.equal(game.squad,28);
+  assert.equal(game.casualties,2);
+  assert.ok(ranks().every(r=>r===0));
+  assert.equal(rewardFor(game,'squad').type,'squad');
+  collect();collect();collect();
+  assert.equal(game.promotions,1);
+  game.start();
+  assert.equal(game.veterans,0);
+  assert.equal(game.firepower,1);
+});
+
 test('both side lanes still increase volley damage at the limits without adding models or shots',()=>{
   const {game,events}=fresh();
   function volley(){
@@ -275,20 +315,20 @@ test('both side lanes still increase volley damage at the limits without adding 
   for(let i=0;i<11;i++)game.grant(game.spawnTarget('speed'));
   assert.equal(game.fireInterval,BALANCE.minInterval);
   assert.equal(rewardFor(game,'speed').type,'power');
-  assert.equal(rewardFor(game,'squad').type,'reserve');
+  assert.equal(rewardFor(game,'squad').type,'veteran');
   const before=volley();
   game.grant(game.spawnTarget('squad'));
   assert.equal(events.at(-1).gained,false);
-  assert.equal(game.reserve,1);
+  assert.equal(game.promotions,1);
   assert.equal(game.squad,BALANCE.maxSquad);
   assert.ok(Math.abs(volley()-before-game.damage)<1e-6);
   game.grant(game.spawnTarget('speed'));
   assert.equal(game.fireInterval,BALANCE.minInterval);
   assert.ok(Math.abs(volley()-(before+BALANCE.startDamage)*1.03)<1e-6);
   game.hurt(10,1);
-  assert.equal(game.reserve,0);
+  assert.equal(game.promotions,0);
   assert.equal(game.squad,BALANCE.maxSquad);
-  assert.equal(events.at(-1).replaced,1);
+  assert.equal(events.at(-1).demoted,1);
   assert.equal(game.hp,90);
   game.hurt(10,2);
   assert.equal(game.squad,BALANCE.maxSquad-2);
@@ -297,7 +337,7 @@ test('both side lanes still increase volley damage at the limits without adding 
   assert.equal(events.at(-1).gained,true);
   game.start();
   assert.equal(game.damage,BALANCE.startDamage);
-  assert.equal(game.reserve,0);
+  assert.equal(game.promotions,0);
   assert.equal(game.powerBoosts,0);
 });
 

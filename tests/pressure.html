@@ -28,7 +28,7 @@ if(window===top){
   let shots=0;
   const game=new Game({random:seeded(2),onEvent:e=>{scene.event(e);if(e.type==='blast')scene.blast(e);if(e.type==='shoot')shots++;}});
   game.start();
-  game.squad=30;game.weaponLevel=game.equippedWeapon=rockets?3:1;game.fireInterval=.36;
+  game.squad=30;game.promotions=Number(params.get('promotions'))||0;game.weaponLevel=game.equippedWeapon=rockets?3:1;game.fireInterval=.36;
   game.spawnBoss(game.bossQueue[0]);game.boss.hp=game.boss.maxHp=1e6;
   game.boss.attack=Infinity;
   game.enemies=game.enemies.filter(e=>e.wave>1);

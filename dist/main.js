@@ -1,7 +1,8 @@
+import {mountBattleHud} from './battle-hud.js?v=0.52';
 import {mountSettings} from './settings.js?v=0.47';
 import {mountRanking} from './leaderboard-ui.js?v=0.31';
-import {Game,weaponName,WEAPONS} from './core.js?v=0.49';
-import {AudioEngine,combatAudioState} from './audio.js?v=0.49';
+import {Game,weaponName,WEAPONS} from './core.js?v=0.51';
+import {AudioEngine,combatAudioState} from './audio.js?v=0.52';
 import {storage,watchVisibility} from './platform.js?v=0.29';
 import {biomeForWave} from './biomes.js?v=0.39';
 import {rosterForStyle} from './bosses.js?v=0.39';
@@ -30,7 +31,8 @@ const icons={
   wave:'<path d="m4 8 3 3 5-7 5 7 3-3-2 12H6L4 8Z"/><path d="M8 16h8"/>'
 };
 const svg=name=>`<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]||icons.power}</svg>`;
-for(const[id,icon]of Object.entries({'settings-open':'gear','settings-icon':'gear','rank-icon':'cup','result-cup':'cup',sound:'sound',pause:'pause','weapon-icon':'rifle','wave-icon':'wave','bestiary-icon':'skull','boss-icon':'skull','pause-symbol':'pause','result-symbol':'skull'}))$(id).innerHTML=svg(icon);
+for(const[id,icon]of Object.entries({'settings-open':'gear','settings-icon':'gear','rank-icon':'cup','result-cup':'cup',sound:'sound',pause:'pause','weapon-icon':'rifle','wave-icon':'wave','bestiary-icon':'skull','pause-symbol':'pause','result-symbol':'skull'}))$(id).innerHTML=svg(icon);
+const battleHud=mountBattleHud($('hud'));
 const ranking=mountRanking();
 const audio=new AudioEngine();audio.enabled=storage.get('sound',true);audio.musicVolume=storage.get('music-volume',.26);audio.effectsVolume=storage.get('effects-volume',.72);audio.hordeVolume=storage.get('horde-volume',.45);let scene,announcementTimer,toastTimer,prev=performance.now(),keys=new Set();
 const settings=mountSettings(storage,()=>scene,switchEnemies);
@@ -38,8 +40,8 @@ const show=(id,on=true)=>$(id).classList.toggle('hidden',!on);
 const clock=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 function soundButton(){$('sound').innerHTML=svg(audio.enabled?'sound':'mute');$('sound').setAttribute('aria-label',audio.enabled?'Выключить звук':'Включить звук');}
 soundButton();
-function announce(title,small){clearTimeout(announcementTimer);$('announcement').innerHTML=`<small>${small}</small>${title}`;$('announcement').classList.add('show');announcementTimer=setTimeout(()=>$('announcement').classList.remove('show'),2200);}
-function toast(text,loss=false){clearTimeout(toastTimer);$('toast').textContent=text;$('toast').classList.toggle('loss',loss);$('toast').classList.add('show');toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1900);}
+function announce(title,small,boss=false){clearTimeout(announcementTimer);$('announcement').classList.toggle('boss-entry',boss);$('announcement').innerHTML=`<small>${small}</small>${title}`;$('announcement').classList.add('show');announcementTimer=setTimeout(()=>$('announcement').classList.remove('show'),2200);}
+function toast(text,loss=false){clearTimeout(toastTimer);if($('announcement').classList.contains('boss-entry'))$('announcement').classList.remove('show');$('toast').textContent=text;$('toast').classList.toggle('loss',loss);$('toast').classList.add('show');toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1900);}
 // A browser gesture unlocks menu music; starting a run crossfades into the battle arrangement.
 for(const type of ['pointerdown','keydown'])document.addEventListener(type,e=>{if(!e.target.closest?.('#settings-open,#sound,dialog'))audio.unlock();},{once:true});
 for(const[id,property,key]of [['music-volume','musicVolume','music-volume'],['effects-volume','effectsVolume','effects-volume'],['horde-volume','hordeVolume','horde-volume']]){const slider=$(id),value=$(id+'-value');slider.value=Math.round(audio[property]*100);value.value=slider.value+'%';slider.addEventListener('input',()=>{audio[property]=Number(slider.value)/100;value.value=slider.value+'%';storage.set(key,audio[property]);});}
@@ -47,11 +49,15 @@ document.addEventListener('visibilitychange',()=>audio.setForeground(!document.h
 const game=new Game({enemyStyle:settings.enemyStyle,onEvent:e=>{
   scene?.event(e);audio.event(e);
   if(e.type==='blast')scene?.blast(e);
-  if(e.type==='boss')announce(e.name, 'БОСС ПРИБЛИЖАЕТСЯ');
+  if(e.type==='boss')announce(e.name, 'БОСС ПРИБЛИЖАЕТСЯ',true);
   if(e.type==='rush')announce('НАТИСК!', 'ПРИКРОЙ ФЛАНГИ');
-  if(e.type==='journeyStart')announce('ВПЕРЁД, ОТРЯД!','ПЕРЕБЕЖКА ЧЕРЕЗ РУБЕЖ');if(e.type==='journeyEnd')announce(biomeForWave(e.wave).name.toUpperCase(),'НОВАЯ ЛОКАЦИЯ · ВОЛНА '+e.wave);
+  if(e.type==='journeyStart'){
+    clearTimeout(announcementTimer);clearTimeout(toastTimer);
+    $('announcement').classList.remove('show');$('toast').classList.remove('show');
+  }
+  if(e.type==='journeyEnd')announce(biomeForWave(e.wave).name.toUpperCase(),'НОВАЯ ЛОКАЦИЯ · ВОЛНА '+e.wave);
   if(e.type==='bossDefeated'&&!e.finalBoss)announce(`ВОЛНА ${e.wave}`, 'БОСС ПОВЕРЖЕН!');
-  if(e.type==='hurt'&&e.replaced)toast(`Замена из резерва ×${e.replaced} · осталось ${e.reserve}${e.lost?' · потери '+e.lost:''}`,true);
+  if(e.type==='hurt'&&e.demoted)toast(`Нашивки −${e.demoted}${e.lost?' · потери '+e.lost:''}`,true);
   else if(e.type==='hurt'&&e.lost)toast(`−${e.lost} ${e.lost===1?'боец':'бойцов'}`,true);
   if(e.type==='pickup')toast(e.gained&&e.chain>1?`+1 боец · серия ×${e.chain}`:e.text);
   if(e.type==='weaponChanged')toast(e.text);
@@ -96,7 +102,7 @@ canvas.addEventListener('webglcontextlost',()=>{game.pause();loadingFailure(new 
 progress(3);
 async function loadScene(){
   // Keep controls hidden until the first frame has compiled and rendered.
-  const {GameScene}=await import('./scene.js?v=0.49');
+  const {GameScene}=await import('./scene.js?v=0.51');
   try{
     scene=new GameScene(canvas,p=>{
       progress(8+87*p);
@@ -145,7 +151,7 @@ for(const [i,button] of Array.from(biomes.children).entries())button.onclick=()=
 $('bestiary').onclick=()=>{if(assetsReady)gallery(0);};$('boss-prev').onclick=()=>gallery(scene.characters.galleryIndex-1);$('boss-next').onclick=()=>gallery(scene.characters.galleryIndex+1);$('bestiary-back').onclick=()=>{scene.characters.galleryIndex=null;show('bestiary-screen',false);show('menu');show('footer');};$('boss-voice').onclick=()=>{audio.unlock();audio.voice(rosterForStyle(scene.characters.style)[scene.characters.galleryIndex].voice);scene.characters.attackTime=scene.characters.attackDuration=1.6;if(!audio.enabled)toast('Включи звук в верхнем углу.');};
 function hud(){
   audio.sync(combatAudioState(game,settings.soundtrack));
-  $('damage-flash').style.opacity=game.hitFlash*.7;$('wave-number').textContent=`ВОЛНА ${game.journey?.fromWave??game.wave}`;document.body.classList.toggle('boss-active',!!game.boss&&game.mode==='playing');
+  $('damage-flash').style.opacity=game.hitFlash*.7;$('wave-number').textContent=`ВОЛНА ${game.journey?.fromWave??game.wave}`;
   show('weapon-select',game.weaponLevel>0);
   const control=$('weapon-select'),selected=WEAPONS[game.equippedLevel()];
   if(control.dataset.kind!==selected.profile.kind){
@@ -156,9 +162,8 @@ function hud(){
     control.style.background='linear-gradient(#364d78,#19304f)';
     control.style.color='#'+selected.color.toString(16).padStart(6,'0');
   }
-  show('boss-hud',!!game.boss&&game.mode==='playing');if(game.boss){const hp=Math.max(0,game.boss.hp/game.boss.maxHp*100);$('boss-fill').style.width=hp+'%';$('boss-fill').parentElement.setAttribute('aria-valuenow',Math.ceil(hp));$('boss-title').textContent=game.boss.name;}
 }
 let hudTime=0;function frame(now){
   if(!assetsReady||document.hidden){prev=now;requestAnimationFrame(frame);return;}
   if((settings.limit||game.mode!=='playing')&&now-prev<1000/30-1){requestAnimationFrame(frame);return;}
-  const dt=Math.min((now-prev)/1000,.05);prev=now;if(game.mode==='playing'){let direction=0;if(keys.has('ArrowLeft')||keys.has('KeyA'))direction--;if(keys.has('ArrowRight')||keys.has('KeyD'))direction++;if(direction&&!game.journey)game.targetX=Math.max(-4.9,Math.min(4.9,game.targetX+direction*dt*9));game.step(dt);}scene?.render(game,dt,audio.beat);hudTime+=dt;if(hudTime>.06){hudTime=0;hud();}requestAnimationFrame(frame);}requestAnimationFrame(frame);
+  const dt=Math.min((now-prev)/1000,.05);prev=now;if(game.mode==='playing'){let direction=0;if(keys.has('ArrowLeft')||keys.has('KeyA'))direction--;if(keys.has('ArrowRight')||keys.has('KeyD'))direction++;if(direction&&!game.journey)game.targetX=Math.max(-4.9,Math.min(4.9,game.targetX+direction*dt*9));game.step(dt);}scene.render(game,dt,audio.beat);battleHud(scene,game,dt);hudTime+=dt;if(hudTime>.06){hudTime=0;hud();}requestAnimationFrame(frame);}requestAnimationFrame(frame);

@@ -1,8 +1,9 @@
 import {CrowdAmbience,CROWD_BANK,crowdProfile} from './crowd-audio.js?v=0.29';
 export {CROWD_BANK,crowdProfile};
-import {weaponProfile} from './core.js?v=0.49';
-import {makeBattleCue,makeDrum,makeShot,SHOT_SPECS} from './sound-design.js?v=0.46';
-import {AdaptiveMusic,AUDIO_DEFAULTS} from './music.js?v=0.49';
+import {weaponProfile} from './core.js?v=0.51';
+import {makeBattleCue,makeDrum,makeShot,SHOT_SPECS} from './sound-design.js?v=0.52';
+import {AdaptiveMusic,AUDIO_DEFAULTS} from './music.js?v=0.52';
+const CHEER_FILE='squad-hey.mp3';
 export const VOICE_BANK=Array.from({length:8},(_,i)=>({roar:`boss-${i+1}.wav`,attack:`boss-attack-${i+1}.wav`,death:'boss-death.wav'}));
 const clamp=value=>Math.max(0,Math.min(1,Number(value)||0));
 function fade(param,value,time,constant=.035){param.cancelScheduledValues(time);param.setValueAtTime(param.value,time);param.setTargetAtTime(value,time,constant);}
@@ -12,6 +13,7 @@ export function combatAudioState(game,soundtrack){
   const weapon=weaponProfile(game.equippedLevel());
   return {
     mode:game.mode,soundtrack,wave:game.wave,boss:!!game.boss,journey:!!game.journey,
+    runRemaining:game.journey?game.journey.duration-game.journey.elapsed:0,
     baseInterval:game.fireInterval,interval:game.fireInterval*(weapon.groups ? weaponProfile(1).cadence : weapon.cadence),
     danger:game.hazards.some(h=>!h.fired),crowd:crowdProfile(game.journey?[]:game.enemies,game.mode)
   };
@@ -32,7 +34,7 @@ export class AudioEngine{
   }
   applyMaster(){if(this.master)fade(this.master.gain,this.enabled&&this.foreground?.65:0,this.ctx.currentTime,.035);}
   async loadVoices(){
-    const names=[...new Set([...CROWD_BANK,...VOICE_BANK.flatMap(b=>Object.values(b))])];
+    const names=[...new Set([...CROWD_BANK,...VOICE_BANK.flatMap(b=>Object.values(b)),CHEER_FILE])];
     const worker=async()=>{
       while(names.length){
         const name=names.shift();
@@ -64,7 +66,7 @@ export class AudioEngine{
       for(const kind of Object.keys(SHOT_SPECS))
         this.shotBuffers[kind]=Array.from({length:3},(_,i)=>cache(makeShot(kind,i,rate)));
       this.percussion.rim=cache(makeDrum('rim',rate));
-      for(const kind of ['hit','heavy','break','join','equip'])
+      for(const kind of ['hit','heavy','break','join','bonus','equip'])
         this.percussion[kind]=cache(makeBattleCue(kind,0,rate));
       this.decoded=this.loadVoices().catch(error=>console.warn(error));
       this.music=new AdaptiveMusic(this.ctx,this.musicGain);this.music.setForeground(this.foreground);this.music.setState(this.state);this.footTimer=setInterval(()=>this.runningStep(),90);
@@ -124,12 +126,15 @@ export class AudioEngine{
     const t=this.ctx.currentTime;
     if(e.type==='weaponDrop'){
       this.cue(this.rewards,this.percussion.break,t,.22,.85);
+    }else if(e.promotion){
+      this.cue(this.rewards,this.percussion.bonus,t,.135,1.26);
+      this.cue(this.rewards,this.percussion.bonus,t+.086,.108,1.89);
     }else if(e.kind==='squad'){
       const step=Math.max(0,Math.min(4,(e.chain||1)-1));
-      this.cue(this.rewards,this.percussion.join,t,.15,2**([0,2,4,7,9][step]/12));
+      this.cue(this.rewards,this.percussion.join,t,.159,[1,1.012,1.025,1.04,1.055][step]);
     }else if(e.kind==='weapon'){
       this.cue(this.rewards,this.percussion.equip,t,e.unlocked ? .158 : .10,e.unlocked ? 1 : 1.25);
-    }else this.cue(this.rewards,this.percussion.join,t,.105,1.56);
+    }else this.cue(this.rewards,this.percussion.bonus,t,.105,1.56);
   }
   tone(freq,duration,gain=.05,type='sine',end=freq){
     if(!this.enabled||!this.foreground||this.ctx?.state!=='running'||this.tones.size>=8)return;
@@ -143,15 +148,35 @@ export class AudioEngine{
     const shot={stop:()=>{fade(gain.gain,0,this.ctx.currentTime,.004);try{source.stop(this.ctx.currentTime+.025);}catch{}}};if(this.shots.size>=6)this.shots.values().next().value.stop();this.shots.add(shot);source.onended=()=>{this.shots.delete(shot);source.disconnect();gain.disconnect();pan.disconnect();};source.start(t);this.crowd?.duck(.10,.8);return true;
   }
   stopVoice(){if(!this.activeVoice)return;const previous=this.activeVoice,t=this.ctx.currentTime;fade(previous.gain.gain,0,t,.025);try{previous.source.stop(t+.09);}catch{}this.activeVoice=null;}
-  duckMusic(duration){this.crowd?.duck(duration,.18);const t=this.ctx.currentTime,p=this.musicDuck.gain;fade(p,.42,t,.08);p.setTargetAtTime(1,t+Math.max(.15,duration),.3);}
-  async voice(index=0,mode='roar'){
-    if(!this.enabled||!this.foreground||!this.ctx||this.effectsVolume===0)return false;await this.decoded;if(!this.enabled||!this.foreground||this.ctx.state!=='running')return false;
+  duckMusic(duration,level=.42){this.crowd?.duck(duration,.18);const t=this.ctx.currentTime,p=this.musicDuck.gain;fade(p,level,t,.08);p.setTargetAtTime(1,t+Math.max(.15,duration),.3);}
+  async voice(index=0,mode='roar',gate=false){
+    if(!this.enabled||!this.foreground||!this.ctx||this.effectsVolume===0)return false;await this.decoded;if(!this.enabled||!this.foreground||this.ctx.state!=='running'||(gate&&this.state.mode!=='playing'))return false;
     const file=VOICE_BANK[index%8]?.[mode],buffer=this.buffers[file];if(!buffer)return false;this.stopVoice();
-    const source=this.ctx.createBufferSource(),gain=this.ctx.createGain(),t=this.ctx.currentTime;source.buffer=buffer;source.playbackRate.value=1;gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(mode==='attack'?.36:mode==='death'?.4:.52,t+.012);source.connect(gain);gain.connect(this.voiceGain);this.duckMusic(buffer.duration);
+    const source=this.ctx.createBufferSource(),gain=this.ctx.createGain(),t=this.ctx.currentTime;
+    source.buffer=buffer;source.playbackRate.value=1;
+    const level=gate ? .27 : mode==='attack' ? .36 : mode==='death' ? .4 : .52;
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(level,t+.012);
+    if(gate){
+      // Ease the roar away before the team answers it on the next beat.
+      gain.gain.setValueAtTime(level,t+.49);
+      gain.gain.linearRampToValueAtTime(0,t+.91);
+      this.duckMusic(.8,.76);
+    }else this.duckMusic(buffer.duration);
+    source.connect(gain);gain.connect(this.voiceGain);
     this.activeVoice={source,gain};source.onended=()=>{if(this.activeVoice?.source===source)this.activeVoice=null;source.disconnect();gain.disconnect();};source.start(t);return{file,duration:buffer.duration};
   }
+  celebrate(){
+    if(!this.enabled||!this.foreground||!this.effectsVolume||this.ctx?.state!=='running')return;
+    const t=this.ctx.currentTime;
+    // Impact on the medal reveal, then a group shout once the roar fades.
+    const cheer=this.buffers[CHEER_FILE];
+    if(cheer)this.cue(this.rewards,cheer,t+.96,.26,.94);
+    this.cue(this.rewards,this.percussion.heavy,t+.51,.16,.83);
+  }
   event(e){
-    if(e.type==='boss')this.voice(e.voice);if(e.type==='warning')this.voice(e.voice,'attack');if(e.type==='kill'&&e.kind==='boss')this.voice(e.voice,'death');
+    if(e.type==='journeyStart')this.celebrate();
+    if(e.type==='boss')this.voice(e.voice);if(e.type==='warning')this.voice(e.voice,'attack');if(e.type==='kill'&&e.kind==='boss')this.voice(e.voice,'death',e.wave%3===0);
     if(e.type==='shoot')this.shot(e.kind);
     if(e.type==='impact'&&e.size===.5)this.impact(e);
     if(e.type==='weaponDrop'||e.type==='pickup')this.reward(e);

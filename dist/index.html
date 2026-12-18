@@ -4,11 +4,11 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
   <meta name="theme-color" content="#183655"><meta name="description" content="DEADLANE. Собирай отряд, усиливай оружие и сдерживай орду. Играй мышью или пальцем.">
   <title>DEADLANE — Последний рубеж</title>
-  <link rel="icon" href="./icon.svg?v=0.29" type="image/svg+xml"><link rel="stylesheet" href="./style.css?v=0.39">
+  <link rel="icon" href="./icon.svg?v=0.29" type="image/svg+xml"><link rel="stylesheet" href="./style.css?v=0.52">
   <link rel="stylesheet" href="./leaderboard.css?v=0.31">
   <link rel="stylesheet" href="./settings.css?v=0.39">
-  <link rel="modulepreload" href="./main.js?v=0.49">
-  <link rel="modulepreload" href="./scene.js?v=0.49">
+  <link rel="modulepreload" href="./main.js?v=0.52">
+  <link rel="modulepreload" href="./scene.js?v=0.51">
 </head>
 <body class="booting">
   <div id="loader" role="progressbar" aria-label="Загрузка игры" aria-valuenow="0">
@@ -51,7 +51,6 @@
     </section>
     <section id="hud" class="hidden" aria-label="Состояние боя">
       <div class="wave-badge"><span id="wave-icon" aria-hidden="true"></span><span id="wave-number">ВОЛНА 1</span></div>
-      <div id="boss-hud" class="boss-hud hidden"><div class="boss-caption"><span id="boss-icon" aria-hidden="true"></span><span id="boss-title">МЯСНИК</span></div><div class="boss-health" role="progressbar" aria-label="Здоровье босса" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="boss-fill"></i></div></div>
       <button type="button" id="weapon-select" class="icon-btn weapon-cycle hidden" aria-label="Сменить оружие" title="Сменить оружие · Q или 1–7"><span id="weapon-icon"></span></button>
     </section>
     <div id="announcement" class="announcement" aria-live="polite"></div>
@@ -125,7 +124,7 @@
   </main>
   <footer id="footer"><a class="credits-link" href="./credits.html">Авторы материалов</a></footer>
   <script type="module">
-    import('./main.js?v=0.49').catch(error=>{
+    import('./main.js?v=0.52').catch(error=>{
       document.getElementById('loader')?.remove();
       document.body.classList.remove('booting');
       document.getElementById('error-title').textContent='ЗАГРУЗКА ПРЕРВАЛАСЬ';
