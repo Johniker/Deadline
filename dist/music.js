@@ -179,9 +179,11 @@ export class AdaptiveMusic{
   const gate=!!(betweenWorlds&&sameScore&&this.state.runRemaining>0);
   // Follow the run instead of ending the fade midway. Late downloads
   // still get at least a full bar, even if it runs into the next fight.
-  const duration=gate ? clamp(this.state.runRemaining-.48,4*60/BPM,16*60/BPM)
+  // Start loading immediately. Keep the new part silent through the impact.
+  const hold=gate ? Math.max(0,1.28-(this.state.runElapsed??0)) : 0;
+  const duration=gate ? clamp(this.state.runRemaining-hold-.48,4*60/BPM,16*60/BPM)
     : betweenWorlds ? REGION_FADE_SECONDS/rate/(sameScore?1:2) : (previous ? .8 : .32);
-  this.fade={start:t,duration,gate};
+  this.fade={start:t+hold,duration,gate};
   for(const [name,track] of this.tracks){
    track.from=track.power;
    track.to=Number(this.wanted(name));

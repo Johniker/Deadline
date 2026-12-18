@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js';
 import {geometry as G,material as mat,unlit,addMesh as mesh} from './render-utils.js?v=0.29';
-import {buildChalet} from './architecture.js?v=0.31';
+import {buildChalet} from './architecture.js?v=0.56';
 import {stones} from './art-geometry.js?v=0.29';
 import {OASIS,FROZEN_POND,CAMP,LODGE,CART,SLEDS} from './landmark-layout.js?v=0.29';
 import {terrainHeight,baseTerrainHeight,marshRadius,basinWaterY} from './terrain-shape.js?v=0.29';

@@ -216,6 +216,23 @@ test('the checkpoint impact follows the outgoing location and respects pause and
   assert.equal(starts.length,5);
 });
 
+test('duck the music only on an audible badge, then release gently without changing the user volume',()=>{
+  const {audio}=fixture(),changes=[];
+  audio.state.journey=true;
+  const volume=audio.musicVolume;
+  audio.musicDuck={gain:{value:1,cancelScheduledValues(){},setValueAtTime(){},
+    setTargetAtTime(level,time,tau){changes.push([level,time,tau]);}}};
+  audio.effectsVolume=0;
+  audio.playMedal(3);
+  assert.equal(changes.length,0);
+  audio.effectsVolume=.7;
+  audio.playMedal(3);
+  assert.deepEqual(changes,[[.62,3,.08],[1,3+1.02,.65]]);
+  assert.equal(audio.musicVolume,volume);
+  audio.sync({mode:'menu'});
+  assert.equal(changes.at(-1)[0],1);
+});
+
 test('the offline impact peaks as the badge settles and fades below the music',()=>{
   const rate=24000,pcm=makeBattleCue('medal',0,rate);
   const energy=(a,b)=>{const s=pcm.slice(a*rate,b*rate);return Math.sqrt(s.reduce((sum,v)=>sum+v*v,0)/s.length);};

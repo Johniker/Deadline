@@ -2,7 +2,7 @@
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DEADLANE · Из города в пустыню</title>
-<link rel="stylesheet" href="/style.css?v=0.55">
+<link rel="stylesheet" href="/style.css?v=0.56">
 <style>
 nav{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:6px;border:1px solid #78acc05e;background:#0b1c31f5;border-radius:16px;white-space:nowrap;font:bold clamp(11px,3.35vw,15px) system-ui;box-shadow:0 6px 24px #020d2099}
 .controls{display:flex;gap:5px;align-items:stretch}
@@ -27,8 +27,8 @@ nav button:disabled{opacity:.55}
 </nav>
 <script type="module">
 import {Game} from '/core.js?v=0.51';
-import {GameScene} from '/scene.js?v=0.51';
-import {AudioEngine,combatAudioState} from '/audio.js?v=0.55';
+import {GameScene} from '/scene.js?v=0.56';
+import {AudioEngine,combatAudioState} from '/audio.js?v=0.56';
 import {mountBattleHud} from '/battle-hud.js?v=0.53';
 import {seeded,createTacticalController} from './policies.js';
 const $=id=>document.getElementById(id);

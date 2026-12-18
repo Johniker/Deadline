@@ -1,5 +1,5 @@
 import {GLTFLoader} from './vendor/addons/GLTFLoader.js';
-import {loadAtlas,loadModel} from './model-loader.js?v=0.31';
+import {loadAtlas,loadModel} from './model-loader.js?v=0.56';
 import * as T from './vendor/three.module.js';
 import {geometry as G,material as mat,addMesh as mesh} from './render-utils.js?v=0.29';
 import {hauntedGrove} from './haunted-grove.js?v=0.39';
@@ -12,7 +12,7 @@ import {cityPlantings} from './city-layout.js?v=0.29';
 import {buildMarshes} from './wetlands.js?v=0.29';
 import {natureLayout} from './nature-layout.js?v=0.39';
 import {groundContact} from './landmark-layout.js?v=0.29';
-import {buildLandmarks} from './landmarks.js?v=0.31';
+import {buildLandmarks} from './landmarks.js?v=0.56';
 import {stones} from './art-geometry.js?v=0.29';
 const random=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
 function leaf(feathered){const vertices=[],indices=[],uv=[];const n=12;for(let i=0;i<=n;i++){const t=i/n,w=Math.sin(Math.PI*t)**.7*(feathered?(i%2?.22:.36):.38),y=Math.sin(Math.PI*t)*.2-t*t*.3;vertices.push(t,y,-w,t,y+.025,0,t,y,w);uv.push(t,0,t,.5,t,1);if(i<n)for(let k=0;k<2;k++){const a=i*3+k;indices.push(a,a+3,a+1,a+1,a+3,a+4);}}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();return g;}

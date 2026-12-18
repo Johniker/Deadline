@@ -2,7 +2,7 @@ import {CrowdAmbience,CROWD_BANK,crowdProfile} from './crowd-audio.js?v=0.29';
 export {CROWD_BANK,crowdProfile};
 import {weaponProfile} from './core.js?v=0.51';
 import {makeBattleCue,makeDrum,makeShot,SHOT_SPECS} from './sound-design.js?v=0.55';
-import {AdaptiveMusic,AUDIO_DEFAULTS} from './music.js?v=0.52';
+import {AdaptiveMusic,AUDIO_DEFAULTS} from './music.js?v=0.56';
 import {biomeForWave} from './biomes.js?v=0.39';
 // Transpose a single cached cue against the outgoing road tracks.
 const medalSemitones={city:0,desert:-1,snow:3,jungle:1,forest:2};
@@ -15,6 +15,7 @@ export function combatAudioState(game,soundtrack){
   const weapon=weaponProfile(game.equippedLevel());
   return {
     mode:game.mode,soundtrack,wave:game.wave,boss:!!game.boss,journey:!!game.journey,
+    runElapsed:game.journey?.elapsed??0,
     runRemaining:game.journey?game.journey.duration-game.journey.elapsed:0,
     baseInterval:game.fireInterval,interval:game.fireInterval*(weapon.groups ? weaponProfile(1).cadence : weapon.cadence),
     danger:game.hazards.some(h=>!h.fired),crowd:crowdProfile(game.journey?[]:game.enemies,game.mode)
@@ -82,7 +83,10 @@ export class AudioEngine{
     if(this.foreground&&this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});
   }
   sync(state){
-    if(state.mode!=='playing'&&this.state.mode==='playing')this.stopCues();
+    if(state.mode!=='playing'&&this.state.mode==='playing'){
+      this.stopCues();
+      if(this.musicDuck)fade(this.musicDuck.gain,1,this.ctx.currentTime,.12);
+    }
     this.state={...state};
     this.music?.setState(this.state);
     this.crowd?.setState(state.mode,state.crowd||crowdProfile([]));
@@ -157,7 +161,12 @@ export class AudioEngine{
     const shot={stop:()=>{fade(gain.gain,0,this.ctx.currentTime,.004);try{source.stop(this.ctx.currentTime+.025);}catch{}}};if(this.shots.size>=6)this.shots.values().next().value.stop();this.shots.add(shot);source.onended=()=>{this.shots.delete(shot);source.disconnect();gain.disconnect();pan.disconnect();};source.start(t);this.crowd?.duck(.10,.8);return true;
   }
   stopVoice(){if(!this.activeVoice)return;const previous=this.activeVoice,t=this.ctx.currentTime;fade(previous.gain.gain,0,t,.025);try{previous.source.stop(t+.09);}catch{}this.activeVoice=null;}
-  duckMusic(duration,level=.42){this.crowd?.duck(duration,.18);const t=this.ctx.currentTime,p=this.musicDuck.gain;fade(p,level,t,.08);p.setTargetAtTime(1,t+Math.max(.15,duration),.3);}
+  duckMusic(duration,level=.42,release=.3){
+    this.crowd?.duck(duration,.18);
+    const t=this.ctx.currentTime,p=this.musicDuck.gain;
+    fade(p,level,t,.08);
+    p.setTargetAtTime(1,t+Math.max(.15,duration),release);
+  }
   async voice(index=0,mode='roar',gate=false){
     if(!this.enabled||!this.foreground||!this.ctx||this.effectsVolume===0)return false;await this.decoded;if(!this.enabled||!this.foreground||this.ctx.state!=='running'||(gate&&this.state.mode!=='playing'))return false;
     const file=VOICE_BANK[index%8]?.[mode],buffer=this.buffers[file];if(!buffer)return false;this.stopVoice();
@@ -170,7 +179,6 @@ export class AudioEngine{
       // The final growl recedes as the medal appears.
       gain.gain.setValueAtTime(level,t+.13);
       gain.gain.linearRampToValueAtTime(0,t+.37);
-      this.duckMusic(.8,.76);
     }else this.duckMusic(buffer.duration);
     source.connect(gain);gain.connect(this.voiceGain);
     this.activeVoice={source,gain};source.onended=()=>{if(this.activeVoice?.source===source)this.activeVoice=null;source.disconnect();gain.disconnect();};source.start(t);return{file,duration:buffer.duration};
@@ -180,6 +188,9 @@ export class AudioEngine{
     const road=this.state.soundtrack!=='original'&&this.state.soundtrack!=='dusk';
     const shift=road?medalSemitones[biomeForWave(fromWave).id]:0;
     const buffer=this.medalBuffer||this.percussion.medal;
+    // The impact peaks 250 ms into the cue. Ease down at reveal and let
+    // the incoming track regain full level as the badge fades away.
+    if(this.musicDuck&&this.state.mode==='playing'&&this.state.journey)this.duckMusic(1.02,.62,.65);
     return this.cue(this.rewards,buffer,this.ctx.currentTime,this.medalBuffer ? .068 : .102,2**(shift/12));
   }
   event(e){

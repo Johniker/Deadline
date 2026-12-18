@@ -2,8 +2,8 @@ import * as T from './vendor/three.module.js';
 import {routePose} from './journey.js?v=0.44';
 import {formation,WEAPONS,rewardFor,veteranRank,BALANCE} from './core.js?v=0.51';
 import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.29';
-import {CharacterStage} from './character-stage.js?v=0.51';
-import {installLighting,buildEnvironment} from './environment.js?v=0.47';
+import {CharacterStage} from './character-stage.js?v=0.56';
+import {installLighting,buildEnvironment} from './environment.js?v=0.56';
 import {PostFX} from './postfx.js?v=0.29';
 import {renderProfile,GRAPHICS_QUALITIES} from './render-quality.js?v=0.29';
 import {Weather} from './weather.js?v=0.40';
@@ -27,7 +27,7 @@ function bossWarningTexture(){const c=document.createElement('canvas');c.width=1
 export class GameScene{
   constructor(canvas,onProgress=()=>{},options={}){
     this.canvas=canvas;this.options=options;this.quality=GRAPHICS_QUALITIES.includes(options.quality)?options.quality:'sharp';this.coarsePointer=window.matchMedia('(pointer:coarse)').matches;this.limitedShadows=this.coarsePointer||window.innerWidth<800||(navigator.deviceMemory&&navigator.deviceMemory<=4);
-    const lightAssets=this.limitedShadows||this.quality==='economy';
+    const lightAssets=globalThis.Capacitor?.isNativePlatform?.()||this.limitedShadows||this.quality==='economy';
     this.renderer=new T.WebGLRenderer({canvas,antialias:!lightAssets,alpha:false,powerPreference:'high-performance'});
     this.renderer.localClippingEnabled=true;
     this.renderer.outputColorSpace=T.SRGBColorSpace;

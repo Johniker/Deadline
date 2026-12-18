@@ -1,9 +1,9 @@
 import * as T from './vendor/three.module.js';
 import {geometry as G,material as mat,unlit,addMesh as mesh,instances,transform as set,radialTexture} from './render-utils.js?v=0.29';
-import {loadArchitecture,buildTown} from './architecture.js?v=0.31';
+import {loadArchitecture,buildTown} from './architecture.js?v=0.56';
 import {routePose,JOURNEY} from './journey.js?v=0.29';
 import {BIOMES,biomeForWave} from './biomes.js?v=0.39';
-import {buildNature,enhanceCity,loadNatureAssets,naturalSurface,updateNature,natureDepth} from './nature.js?v=0.39';
+import {buildNature,enhanceCity,loadNatureAssets,naturalSurface,updateNature,natureDepth} from './nature.js?v=0.56';
 import {TRACK} from './track.js?v=0.29';
 import {cullRegion,setRegionDetail} from './region-culling.js?v=0.29';
 import {RegionBlend,BLEND_HALF,pavingSlab,CITY_FLOOR} from './region-blend.js?v=0.39';

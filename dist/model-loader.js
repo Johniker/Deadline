@@ -2,8 +2,13 @@ import {TextureLoader} from './vendor/three.module.js';
 
 const root=new URL('./assets/models/',import.meta.url);
 export function modelPaths(file,mobile){
-  if(!mobile||file==='rifle.glb'||file==='fire-rate.glb')return [file];
-  return ['mobile/'+file.replace(/\.png$/,'.webp'),file];
+  if(file==='rifle.glb'||file==='fire-rate.glb')return [file];
+  const compact='mobile/'+file.replace(/\.png$/,'.webp');
+  if(mobile)return [compact,file];
+  // Full geometry on desktop. Keep the unpacked originals usable on older engines.
+  if(file.endsWith('.png'))return ['fast/'+file.replace(/\.png$/,'.webp'),compact,file];
+  if(typeof DecompressionStream!=='function')return [file];
+  return ['fast/'+file+'.gz',compact,file];
 }
 
 // Bound simultaneous downloads AND decoding. Both compete with scene construction on Android.
@@ -20,25 +25,67 @@ async function limited(task){
   }
 }
 
-async function download(path){
+// Slow transfers are fine while bytes are still arriving. An idle request
+// must relinquish its slot so that an entire queue can't get stuck behind it.
+async function download(path,onProgress){
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),20000);
+  let timer;
+  function heartbeat(){
+    clearTimeout(timer);
+    timer=setTimeout(()=>controller.abort(),15000);
+  }
+  heartbeat();
   try{
-    const response=await fetch(new URL(path,root),{signal:controller.signal});
+    const url=new URL(path,root);
+    url.searchParams.set('v','0.56');
+    const response=await fetch(url,{signal:controller.signal,cache:'force-cache'});
     if(!response.ok)throw Object.assign(new Error(path+' HTTP '+response.status),{status:response.status});
-    return await response.arrayBuffer();
+    heartbeat();
+    if(!response.body||typeof TransformStream!=='function')return await response.arrayBuffer();
+    const length=Number(response.headers.get('content-length'));
+    let bytes=0;
+    const stream=response.body.pipeThrough(new TransformStream({
+      transform(chunk,target){
+        heartbeat();
+        bytes+=chunk.byteLength;
+        if(length>0)onProgress?.(Math.min(1,bytes/length));
+        target.enqueue(chunk);
+      }
+    }));
+    return await new Response(stream).arrayBuffer();
   }finally{clearTimeout(timer);}
 }
 
-export function loadAsset(file,mobile,decode,request=download){
+async function unpack(data,path){
+  // Some servers already set Content-Encoding: gzip. Only inflate gzip bytes.
+  if(!path.endsWith('.gz')||new Uint8Array(data)[0]!==0x1f)return data;
+  const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Response(stream).arrayBuffer();
+}
+
+async function decodeAsset(data,path,decode){
+  let timer;
+  try{
+    const timeout=new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(new Error('Decode stalled: '+path)),15000);
+    });
+    return await Promise.race([unpack(data,path).then(bytes=>decode(bytes,path)),timeout]);
+  }finally{clearTimeout(timer);}
+}
+
+export function loadAsset(file,mobile,decode,request=download,onProgress){
   return limited(async()=>{
     let failure;
     for(const path of modelPaths(file,mobile)){
       for(let attempt=0;attempt<2;attempt++){
-        try{return await decode(await request(path),path);}
+        let data;
+        try{
+          data=await request(path,onProgress);
+          return await decodeAsset(data,path,decode);
+        }
         catch(error){
           failure=error;
-          if(error.status===404||error.status===403)break;
+          if(data||error.name==='AbortError'||error.status===404||error.status===403)break;
           if(!attempt)await new Promise(resolve=>setTimeout(resolve,350));
         }
       }
@@ -49,8 +96,8 @@ export function loadAsset(file,mobile,decode,request=download){
   });
 }
 
-export function loadModel(loader,name,mobile){
-  return loadAsset(name+'.glb',mobile,bytes=>loader.parseAsync(bytes,root.href));
+export function loadModel(loader,name,mobile,onProgress){
+  return loadAsset(name+'.glb',mobile,bytes=>loader.parseAsync(bytes,root.href),download,onProgress);
 }
 
 export function loadAtlas(file,mobile){

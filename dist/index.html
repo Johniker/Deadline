@@ -4,16 +4,22 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
   <meta name="theme-color" content="#183655"><meta name="description" content="DEADLANE. Собирай отряд, усиливай оружие и сдерживай орду. Играй мышью или пальцем.">
   <title>DEADLANE — Последний рубеж</title>
-  <link rel="icon" href="./icon.svg?v=0.29" type="image/svg+xml"><link rel="stylesheet" href="./style.css?v=0.55">
+  <link rel="icon" href="./icon.svg?v=0.29" type="image/svg+xml"><link rel="stylesheet" href="./style.css?v=0.56">
   <link rel="stylesheet" href="./leaderboard.css?v=0.31">
   <link rel="stylesheet" href="./settings.css?v=0.39">
-  <link rel="modulepreload" href="./main.js?v=0.55">
-  <link rel="modulepreload" href="./scene.js?v=0.51">
+  <link rel="modulepreload" href="./main.js?v=0.56">
+  <link rel="modulepreload" href="./scene.js?v=0.56">
+  <link rel="modulepreload" href="./vendor/three.core.js">
+  <link rel="modulepreload" href="./vendor/three.module.js">
+  <link rel="modulepreload" href="./vendor/addons/GLTFLoader.js">
+  <link rel="modulepreload" href="./character-assets.js?v=0.56">
+  <link rel="modulepreload" href="./environment.js?v=0.56">
 </head>
 <body class="booting">
-  <div id="loader" role="progressbar" aria-label="Загрузка игры" aria-valuenow="0">
+  <div id="loader">
     <div class="dance"><img id="dancer" width="240" height="240" fetchpriority="high" alt=""></div>
-    <strong id="percent">0%</strong>
+    <strong id="percent" role="progressbar" aria-label="Загрузка игры" aria-valuenow="0">0%</strong>
+    <button id="retry-boot" hidden type="button">Повторить загрузку</button>
   </div>
   <script>
     // Start the tiny animation before Three.js and the full model bank.
@@ -21,6 +27,16 @@
       const dancers=['butcher','bloater','cop','runner','chef','brute','overalls','rotten-suit'];
       const dancer=document.getElementById('dancer');
       dancer.onerror=()=>{dancer.hidden=true;};
+      // Also works when a stalled module prevents main.js from running.
+      const loader=document.getElementById('loader'),retry=document.getElementById('retry-boot');
+      retry.onclick=()=>location.reload();
+      let previous=document.getElementById('percent').getAttribute('aria-valuenow');
+      const watchdog=setInterval(()=>{
+        if(!loader.isConnected){clearInterval(watchdog);return;}
+        const current=document.getElementById('percent').getAttribute('aria-valuenow');
+        retry.hidden=previous!==current;
+        previous=current;
+      },12000);
       dancer.src='./assets/dance/'+dancers[Math.floor(Math.random()*dancers.length)]+'.webp';
     }
   </script>
@@ -124,7 +140,7 @@
   </main>
   <footer id="footer"><a class="credits-link" href="./credits.html">Авторы материалов</a></footer>
   <script type="module">
-    import('./main.js?v=0.55').catch(error=>{
+    import('./main.js?v=0.56').catch(error=>{
       document.getElementById('loader')?.remove();
       document.body.classList.remove('booting');
       document.getElementById('error-title').textContent='ЗАГРУЗКА ПРЕРВАЛАСЬ';

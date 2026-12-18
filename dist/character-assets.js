@@ -3,11 +3,12 @@ import {GLTFLoader} from './vendor/addons/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/addons/SkeletonUtils.js';
 import {BOSSES,GUARDIANS} from './bosses.js?v=0.39';
 
-import {loadModel} from './model-loader.js?v=0.31';
+import {loadModel} from './model-loader.js?v=0.56';
 function smoothGroups(geometry){
   const p=geometry.attributes.position,groups=new Map();
   for(let i=0;i<p.count;i++){const key=[p.getX(i),p.getY(i),p.getZ(i)].map(n=>Math.round(n*100000)).join(',');if(!groups.has(key))groups.set(key,[]);groups.get(key).push(i);}
-  return[...groups.values()];
+  // computeVertexNormals already normalized unshared vertices.
+  return [...groups.values()].filter(group=>group.length>1);
 }
 function smoothNormals(geometry,groups){
   geometry.computeVertexNormals();const n=geometry.attributes.normal;
@@ -36,7 +37,10 @@ function poseSoldier(scene){
 }
 export function initialCharacterNames(mobile,style='classic'){
   if(style==='guardians')return ['survivor','rifle','fire-rate'];
-  const monsters=mobile?['overalls','runner','bloater','butcher']:BOSSES.map(b=>b.model);
+  // Three crowd rigs, the first boss, and the desktop menu character.
+  // Other bosses load when they enter the preview queue.
+  const monsters=['overalls','runner','bloater','butcher'];
+  if(!mobile)monsters.push('rotten-suit');
   return ['survivor','rifle','fire-rate',...monsters];
 }
 
@@ -46,9 +50,8 @@ export async function loadCharacterAssets(onProgress=()=>{},mobile=false,style='
   const files=initialCharacterNames(mobile,style).filter(name=>!shared||!base.includes(name)),loader=new GLTFLoader(),assets={};
   if(shared)for(const name of base)assets[name]=shared.assets[name];
   const pending=new Set(),retryAt=new Map();
-  let done=0;
-  async function load(name){
-    const asset=polish(await loadModel(loader,name,mobile));
+  async function load(name,progress){
+    const asset=polish(await loadModel(loader,name,mobile,progress));
     if(BOSSES.some(b=>b.model===name)){
       for(const clip of asset.animations)clip.name={'Zombie Idle':'Idle','Zombie Shamble':'Walk','Zombie Reach':'Run','Zombie Drag':'Drag','Zombie Attack':'Attack'}[clip.name]||clip.name;
     }
@@ -62,13 +65,19 @@ export async function loadCharacterAssets(onProgress=()=>{},mobile=false,style='
       console.warn('Model temporarily unavailable:',name,error);
     }).finally(()=>pending.delete(name));
   }
-  await Promise.all(files.map(async name=>{
-    try{await load(name);}
+  const fractions=files.map(()=>0);
+  await Promise.all(files.map(async (name,i)=>{
+    const report=fraction=>{
+      if(fraction<=fractions[i])return;
+      fractions[i]=fraction;
+      onProgress(fractions.reduce((a,b)=>a+b,0)/files.length*.6);
+    };
+    try{await load(name,ratio=>report(ratio*.9));}
     catch(error){
       if(!BOSSES.some(b=>b.model===name))throw error;
       console.warn('Using alternate monster:',name,error);
     }
-    onProgress(++done/files.length*.6);
+    report(1);
   }));
   if(!shared){
     assets['fire-rate'].scene.traverse(m=>{if(m.isMesh){m.material.metalness=.72;m.material.roughness=.29;m.material.color.setHex(0xc8bc9e);}});

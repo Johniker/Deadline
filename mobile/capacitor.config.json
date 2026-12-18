@@ -1,0 +1,10 @@
+{
+  "appId": "com.johniker.deadlane",
+  "appName": "DEADLANE",
+  "webDir": "www",
+  "backgroundColor": "#06182c",
+  "android": {
+    "allowMixedContent": false,
+    "minWebViewVersion": 100
+  }
+}

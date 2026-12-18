@@ -1,4 +1,4 @@
-import {loadAtlas} from './model-loader.js?v=0.31';
+import {loadAtlas} from './model-loader.js?v=0.56';
 import * as T from './vendor/three.module.js';
 import {geometry as G, material as mat, unlit, addMesh as mesh, instances, transform} from './render-utils.js?v=0.29';
 import {architecture} from './art-geometry.js?v=0.29';

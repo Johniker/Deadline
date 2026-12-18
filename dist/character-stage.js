@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.51';
+import {loadCharacterAssets,AnimatedBatch,createRig} from './character-assets.js?v=0.56';
 import {bossForWave} from './bosses.js?v=0.39';
 import {upgradeModel} from './upgrade-art.js?v=0.37';
 import {DROP_TIME} from './core.js?v=0.51';

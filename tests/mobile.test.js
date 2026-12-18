@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,statSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
 import {loadAsset,modelPaths} from '../dist/model-loader.js';
 import {initialCharacterNames,loadCharacterAssets,createRig,AnimatedBatch} from '../dist/character-assets.js';
 import {BOSSES,GUARDIANS,bossForWave} from '../dist/bosses.js';
@@ -31,7 +32,6 @@ test('first load on a phone stays below 8 MB, with the original files available 
   const dir=new URL('../dist/assets/models/',import.meta.url);
   const files=[...initialCharacterNames(true).map(n=>n+'.glb'),'palm-tree.glb','architecture-atlas-v29.png',
     'terrain-atlas-v24.png','winter-boughs-v24.png','foliage-atlas-v23.png'];
-  assert.equal(initialCharacterNames(false).length,11);
   assert.ok(!files.includes('chef.glb'));
   let size=0;
   for(const file of files){
@@ -41,6 +41,49 @@ test('first load on a phone stays below 8 MB, with the original files available 
     size+=statSync(new URL(paths[0],dir)).size;
   }
   assert.ok(size<8_000_000);
+});
+
+test('desktop startup stays below 9 MB with all crowd rigs and the menu boss',()=>{
+  const dir=new URL('../dist/assets/models/',import.meta.url);
+  const names=initialCharacterNames(false);
+  assert.deepEqual(names,['survivor','rifle','fire-rate','overalls','runner','bloater','butcher','rotten-suit']);
+  const files=[...names.map(n=>n+'.glb'),'palm-tree.glb','architecture-atlas-v29.png',
+    'terrain-atlas-v24.png','winter-boughs-v24.png','foliage-atlas-v23.png'];
+  const size=files.reduce((sum,file)=>sum+statSync(new URL(modelPaths(file,false)[0],dir)).size,0);
+  assert.ok(size<9_000_000);
+  for(const name of new Set([...BOSSES.map(b=>b.model),'survivor','palm-tree'])){
+    const glb=readFileSync(new URL(name+'.glb',dir));
+    const packed=gunzipSync(readFileSync(new URL('fast/'+name+'.glb.gz',dir)));
+    const json=data=>JSON.parse(data.toString('utf8',20,20+data.readUInt32LE(12)));
+    const before=json(glb),after=json(packed);
+    assert.equal(packed.readUInt32LE(8),packed.length);
+    assert.deepEqual(after.materials,before.materials);
+    const images=new Set(before.images.map(i=>i.bufferView));
+    const bytes=(data,v)=>{const start=28+data.readUInt32LE(12)+(v.byteOffset||0);return data.subarray(start,start+v.byteLength);};
+    for(const [i,v] of before.bufferViews.entries()){
+      if(!images.has(i))assert.ok(bytes(glb,v).equals(bytes(packed,after.bufferViews[i])),name+' '+i);
+    }
+  }
+});
+
+test('both raw gzip and transparent HTTP decompression work, failures fall back to smaller assets',async()=>{
+  const compressed=readFileSync(new URL('../dist/assets/models/fast/butcher.glb.gz',import.meta.url));
+  const plain=gunzipSync(compressed);
+  for(const bytes of [compressed,plain]){
+    const result=await loadAsset('butcher.glb',false,data=>Buffer.from(data),async()=>Uint8Array.from(bytes).buffer);
+    assert.ok(result.equals(plain));
+  }
+  for(const failure of ['idle','corrupt']){
+    const calls=[];
+    const result=await loadAsset('butcher.glb',false,(_,path)=>path,async path=>{
+      calls.push(path);
+      if(!path.endsWith('.gz'))return plain;
+      if(failure==='idle')throw new DOMException('Stalled','AbortError');
+      return Uint8Array.from([31,139,8]).buffer;
+    });
+    assert.equal(result,'mobile/butcher.glb');
+    assert.deepEqual(calls,['fast/butcher.glb.gz','mobile/butcher.glb']);
+  }
 });
 
 test('network hiccups retry and a missing WebP falls back to the original PNG',async()=>{
@@ -73,6 +116,26 @@ function useGlobals(t,overrides){
     t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else delete globalThis[key];});
   }
 }
+
+test('a stream that is slow but making progress keeps its slot past 20 seconds',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let responseSignal,stream;
+  useGlobals(t,{fetch:async(url,{signal})=>{
+    responseSignal=signal;
+    return new Response(new ReadableStream({start(controller){stream=controller;}}),{headers:{'content-length':'3'}});
+  }});
+  const updates=[];
+  const data=loadAsset('rifle.glb',false,bytes=>new Uint8Array(bytes),undefined,p=>updates.push(p));
+  for(let i=1;i<=3;i++){
+    await new Promise(resolve=>setImmediate(resolve));
+    t.mock.timers.tick(10000);
+    assert.equal(responseSignal.aborted,false);
+    stream.enqueue(Uint8Array.of(i));
+  }
+  stream.close();
+  assert.deepEqual([...await data],[1,2,3]);
+  assert.deepEqual(updates,[1/3,2/3,1]);
+});
 
 test('the mobile rigs and animation textures are usable, including deferred bosses',async t=>{
   // Decode real GLB meshes, skeletons and animation tracks. Only bitmap decoding is stubbed.

@@ -2,7 +2,7 @@ import {mountBattleHud} from './battle-hud.js?v=0.53';
 import {mountSettings} from './settings.js?v=0.47';
 import {mountRanking} from './leaderboard-ui.js?v=0.31';
 import {Game,weaponName,WEAPONS} from './core.js?v=0.51';
-import {AudioEngine,combatAudioState} from './audio.js?v=0.55';
+import {AudioEngine,combatAudioState} from './audio.js?v=0.56';
 import {storage,watchVisibility} from './platform.js?v=0.29';
 import {biomeForWave} from './biomes.js?v=0.39';
 import {rosterForStyle} from './bosses.js?v=0.39';
@@ -79,9 +79,12 @@ let assetsReady=false;
 let percent=0;
 function progress(value){
   if(!$('loader'))return;
-  percent=Math.max(percent,Math.round(value));
+  const next=Math.round(value);
+  if(next<=percent)return;
+  percent=next;
   $('percent').textContent=percent+'%';
-  $('loader').setAttribute('aria-valuenow',percent);
+  $('percent').setAttribute('aria-valuenow',percent);
+  $('retry-boot').hidden=true;
 }
 function reveal(){
   $('loader')?.remove();
@@ -102,7 +105,7 @@ canvas.addEventListener('webglcontextlost',()=>{game.pause();loadingFailure(new 
 progress(3);
 async function loadScene(){
   // Keep controls hidden until the first frame has compiled and rendered.
-  const {GameScene}=await import('./scene.js?v=0.51');
+  const {GameScene}=await import('./scene.js?v=0.56');
   try{
     scene=new GameScene(canvas,p=>{
       progress(8+87*p);
